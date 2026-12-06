@@ -33,8 +33,35 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
         [
             [_button("RGB LED", "menu:rgb"), _button("Notification", "menu:notify")],
             [_button("Audio", "menu:audio"), _button("Status", "menu:status")],
-            [_button("Device", "menu:device"), _button("Help", "menu:help")],
+            [_button("Recipient", "tgt:menu"), _button("Device", "menu:device")],
+            [_button("Help", "menu:help")],
         ]
+    )
+
+
+def target_keyboard(
+    own_device_id: str,
+    entries: list[tuple[int, str, str]],
+    active_chat_id: int | None = None,
+) -> InlineKeyboardMarkup:
+    me = "Me — %s" % own_device_id
+    if active_chat_id is None:
+        me = "• " + me
+    rows = [[_button(me, "tgt:me")]]
+    for chat_id, label, device_id in entries:
+        text = "%s — %s" % (label, device_id) if label != device_id else device_id
+        if active_chat_id == chat_id:
+            text = "• " + text
+        rows.append([_button(text, "tgt:%d" % chat_id)])
+    if not entries:
+        rows.append([_button("Pair a user", "pair:new")])
+    rows.append([_button("Home", "home")])
+    return InlineKeyboardMarkup(rows)
+
+
+def unpair_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[_button("Remove link", "unpair:ok:" + token), _button("Keep", "unpair:no")]]
     )
 
 
@@ -63,10 +90,7 @@ def rgb_keyboard(draft: RgbDraft) -> InlineKeyboardMarkup:
             ]
         )
     rows.append(
-        [
-            _button("%d%%" % value, "rgb:br:%d" % value)
-            for value in BRIGHTNESS_PRESETS
-        ]
+        [_button("%d%%" % value, "rgb:br:%d" % value) for value in BRIGHTNESS_PRESETS]
     )
     rows.append([_button("Home", "home")])
     return InlineKeyboardMarkup(rows)
@@ -96,10 +120,151 @@ def audio_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def status_keyboard() -> InlineKeyboardMarkup:
+def status_keyboard(
+    entries: list[tuple[int, str, str]] = (), target_chat_id: int | None = None
+) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        [[_button("Refresh", "status:refresh")], [_button("Home", "home")]]
+        [
+            [_button("My device", "status:me")],
+            *[
+                [_button(label + " — " + device, "status:%d" % chat)]
+                for chat, label, device in entries
+            ],
+            [
+                _button(
+                    "Refresh",
+                    "status:%d" % target_chat_id
+                    if target_chat_id is not None
+                    else "status:refresh",
+                )
+            ],
+            [_button("Recipient", "tgt:menu"), _button("Home", "home")],
+        ]
     )
+
+
+def preview_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                _button("Send to device", "pv:ok:%s" % token),
+                _button("Cancel", "pv:no:%s" % token),
+            ]
+        ]
+    )
+
+
+def _target_label(device_id: str, label: str | None) -> str:
+    if label and label != device_id:
+        return "%s — %s" % (label, device_id)
+    return device_id
+
+
+def preview_caption(
+    device_id: str,
+    threshold: int,
+    invert: bool,
+    label: str | None = None,
+) -> str:
+    return (
+        "Preview for %s\n\n"
+        "200x200, 1-bit\n"
+        "Threshold: %d\n"
+        "Invert: %s\n\n"
+        "Send this image to the device?"
+        % (_target_label(device_id, label), threshold, "yes" if invert else "no")
+    )
+
+
+def preview_sent_text(device_id: str, filename: str, label: str | None = None) -> str:
+    return "Image sent to %s.\n\nFile: %s" % (
+        _target_label(device_id, label),
+        filename,
+    )
+
+
+def image_sent_text(
+    device_id: str, filename: str, url: str | None, label: str | None = None
+) -> str:
+    text = "Image sent to %s.\n\nFile: %s" % (_target_label(device_id, label), filename)
+    if url:
+        text += "\nURL: %s" % url
+    return text
+
+
+def preview_cancelled_text() -> str:
+    return "Cancelled. Nothing was sent to the device."
+
+
+def preview_expired_text() -> str:
+    return "This preview expired. Send the image again."
+
+
+def target_text(
+    own_device_id: str,
+    active_label: str | None = None,
+    active_device_id: str | None = None,
+) -> str:
+    if active_label is None:
+        return (
+            "Recipient\n\n"
+            "Images and previews go to your own device: %s.\n\n"
+            "Pick a linked user below, or use /invite and /pair to link one."
+            % own_device_id
+        )
+    return (
+        "Recipient\n\n"
+        "Images go to %s.\n\n"
+        "Switch to Me to control your own device, or use /unpair to remove "
+        "the link." % _target_label(active_device_id or "?", active_label)
+    )
+
+
+def peer_blocked_text(label: str, device_id: str) -> str:
+    return (
+        "Recipient is set to %s.\n\n"
+        "Switch to Me with /me to control your own device, or send a photo to "
+        "that recipient." % _target_label(device_id, label)
+    )
+
+
+def invite_text(code: str, minutes: int) -> str:
+    return (
+        "Share this invite code with the other user:\n\n"
+        "%s\n\n"
+        "Valid for %d minutes, single use. They should send:\n"
+        "/pair %s" % (code, minutes, code)
+    )
+
+
+def paired_text(inviter_device_id: str) -> str:
+    return (
+        "Paired with the device %s.\n\n"
+        "Use /to to choose who receives your images, or /me to switch back "
+        "to your own device." % inviter_device_id
+    )
+
+
+def pair_help_text() -> str:
+    return (
+        "Pairing\n\n"
+        "1. One user sends /invite and shares the code.\n"
+        "2. The other user sends /pair <code>.\n\n"
+        "Both chats need a registered device first."
+    )
+
+
+def unpair_confirm_text(entries: list[tuple[int, str, str]]) -> str:
+    lines = ["Remove the link with:" if len(entries) == 1 else "Remove links with:"]
+    for _chat_id, label, device_id in entries:
+        lines.append("• %s" % _target_label(device_id, label))
+    lines.append("")
+    lines.append("You will no longer be able to send images to them.")
+    return "\n".join(lines)
+
+
+def unpair_done_text() -> str:
+    return "Unlinked. You will only send to your own device now."
 
 
 def welcome_text() -> str:
@@ -108,13 +273,14 @@ def welcome_text() -> str:
         "Register this chat to a device using the 12-character hex device ID "
         "printed in the device boot log:\n\n"
         "/register <device_id> <pairing_code>\n\n"
-        "After that, send a photo to update the e-paper display, or use the "
-        "menus for RGB, notifications, audio and status. /help lists commands."
+        "After that, send a photo to preview it, confirm, and it will update "
+        "the e-paper display. Use the menus for RGB, notifications, audio and "
+        "status. /help lists commands."
     )
 
 
-def help_text() -> str:
-    return (
+def help_text(active_recipient: str | None = None) -> str:
+    text = (
         "Commands\n"
         "/start - open the control panel\n"
         "/register <device_id> <pairing_code> - bind this chat to a device\n"
@@ -124,23 +290,44 @@ def help_text() -> str:
         "/notify - notification patterns\n"
         "/audio - play audio from the SD card\n"
         "/status - ask the device for a status report\n"
+        "/invite - create a code to link another user\n"
+        "/pair <code> - link with another user\n"
+        "/unpair - remove the link\n"
+        "/to - choose which device receives your images\n"
+        "/me - send to your own device\n"
         "/help - this message\n\n"
-        "Send a photo (or an image file) to display it on the e-paper."
+        "Send a square (1:1) photo or image file to preview it, then confirm "
+        "to display it on the e-paper. To send to a linked user, pick a "
+        "recipient with /to first. RGB, notifications and audio always control "
+        "your own device."
     )
+    if active_recipient:
+        text += "\n\nActive recipient: " + active_recipient
+    return text
 
 
-def main_text(registration: Registration | None) -> str:
+def main_text(
+    registration: Registration | None,
+    active_label: str | None = None,
+    active_device_id: str | None = None,
+) -> str:
     if registration is None:
         return (
             "theLink control panel\n\n"
             "This chat is not registered yet. Use /register <device_id> "
             "<pairing_code>."
         )
+    target = (
+        _target_label(active_device_id or "?", active_label)
+        if active_label
+        else ("Me — " + registration.device_id)
+    )
     return (
         "theLink control panel\n\n"
-        "Device: %s\n\n"
-        "Send a photo to update the e-paper display, or pick an option below."
-        % registration.device_id
+        "Device: %s\n"
+        "Images go to: %s\n\n"
+        "Send a square photo to preview it, then confirm, or pick an option "
+        "below." % (registration.device_id, target)
     )
 
 
@@ -179,10 +366,7 @@ def rgb_text(draft: RgbDraft) -> str:
 
 
 def notification_text() -> str:
-    return (
-        "Notification\n\n"
-        "Choose a pattern to flash briefly on the RGB LED."
-    )
+    return "Notification\n\nChoose a pattern to flash briefly on the RGB LED."
 
 
 def audio_text(upload_enabled: bool) -> str:
@@ -200,7 +384,11 @@ def audio_text(upload_enabled: bool) -> str:
 
 
 def _number(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return (
+        value
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )
 
 
 def _bytes(value: float) -> str:
@@ -212,14 +400,17 @@ def _bytes(value: float) -> str:
     return "%.1f TB" % size
 
 
-def status_text(payload: dict | None) -> str:
+def status_text(payload: dict | None, target_label: str | None = None) -> str:
     if not payload:
-        return (
+        prefix = "Status of %s\n\n" % target_label if target_label else ""
+        return prefix + (
             "No status reply arrived.\n\n"
             "The device may be offline or still connecting to the MQTT broker."
         )
 
     lines = ["Status"]
+    if target_label:
+        lines.append("Target: %s" % target_label)
     device_id = payload.get("device_id")
     if isinstance(device_id, str):
         lines.append("Device: %s" % device_id)

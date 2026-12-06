@@ -1,6 +1,6 @@
 # Telegram Integration — Implementation and Verification Plan
 
-Status: implementation in progress (branch `feature/telegram-bot`)
+Status: bot and mutual peer sending implemented; live deployment verification pending.
 
 This document is the agreed plan for a Telegram bot that converts incoming
 media and control messages into theLink MQTT commands. It supersedes the
@@ -39,6 +39,8 @@ existing MQTT broker. The device then downloads and executes it.
 | Device download | HTTP from the existing Nginx image server |
 | MQTT broker | Existing broker at `mqtt://80.225.207.106:1883`, reached over localhost from the bot |
 | Device routing | Chat-to-device registration (`/register <device_id> <pairing_code>`) |
+| Cross-device sending | One mutual peer by default, invite codes, images and read-only status only |
+| Image confirmation | Exact 200x200 preview, sender-only Send/Cancel, no asset or MQTT publish before confirmation |
 | Argument entry | Inline keyboard menus for RGB / notification / audio / status |
 | RGB depth | Basic: `enable`, `pattern`, `color`, `brightness` |
 | Audio upload | Wired placeholder only; no PCM transcoding in v1 |
@@ -51,7 +53,7 @@ All commands go to `thelink/<DEVICE_ID>/cmd/<suffix>` as JSON, QoS 1,
 
 | Suffix | Payload | Notes |
 |---|---|---|
-| `display` | `{ "download": "<url>", "filename": "<name>" }` | URL must start with `h`; file must be LVGL I8, 200x200 |
+| `display` | `{ "download": "<url>", "filename": "<name>" }` | URL must start with `h`; upload must be square (1:1); file must be LVGL I8, 200x200 |
 | `rgb` | `{ "enable", "pattern", "color", "brightness" }` | Firmware also supports speed, duration, pixels, persist, but v1 does not send them |
 | `notification` | `{ "message": "<pattern>" }` | Invalid pattern silently becomes `solid_color` |
 | `audio` | `{ "download": "", "filename": "<name>", "volume": 80 }` | Empty download plays an existing SD file; `boot` is the embedded sound |
@@ -128,6 +130,7 @@ code. Asset processing is optional per command type.
 ```
 [ RGB ] [ Notify ]
 [ Audio ] [ Status ]
+[ Recipient ]
 [ Device ] [ Help ]
 ```
 
@@ -240,7 +243,12 @@ Environment file (`/etc/thelink-bot.env`, mode 0600):
 | `PAIRING_CODE` | Shared registration code | required |
 | `REGISTRATION_DB` | SQLite path | `/var/lib/thelink-bot/registrations.db` |
 | `AUDIO_UPLOAD_ENABLED` | Enable the PCM placeholder | `false` |
+| `IMAGE_PREVIEW` | Legacy setting, accepted for compatibility; preview and confirmation are always required | `true` |
 | `MAX_IMAGE_MB` | Upload size limit | `10` |
+| `PREVIEW_TTL_S` | Seconds a pending preview stays valid | `300` |
+| `THELINK_MAX_PEERS` | Mutual peer limit for both participants; `0` disables new pairing | `1` |
+| `PAIR_INVITE_TTL_S` | Single-use user-to-user invite lifetime in seconds | `600` |
+| `THELINK_PAIRS` | Optional admin seed, comma-separated `<chat_a>:<chat_b>` pairs of registered private chats | empty |
 | `ASSET_MAX_AGE_DAYS` | Delete bot-written assets older than this at startup | `7` |
 | `STATUS_TIMEOUT_S` | Wait for `evt/status` | `8` |
 | `DEFAULT_VOLUME` | Volume for `/play` and boot sound | `80` |
@@ -281,15 +289,17 @@ directory.
 
 1. Refactor `scripts/png_to_epaper.py`:
    - add `convert_pil_image`, `convert_image_bytes`, optional dithering;
-   - keep `convert_image` and the CLI output unchanged;
-   - apply EXIF orientation;
+   - apply EXIF orientation and require a square (1:1) input, rejecting
+     non-square images with a clear error before resizing;
+   - add `render_preview_png` so the bot and CLI share the same preview renderer;
+   - keep the CLI output format unchanged for valid inputs;
    - do not exit at import time when Pillow is missing.
 2. Add `config.py`, `validation.py`, `store.py`, `assets/store.py`,
    `mqtt_pub.py`.
 3. Add command adapters and the dispatcher.
 4. Add `ui.py` keyboards and status formatting.
-5. Add `telegram_app.py` handlers, registration, media routing, callback
-   routing, and error reporting.
+5. Add `telegram_app.py` handlers, registration, media routing, preview/confirm
+   callbacks, and error reporting.
 6. Add `__main__.py`, requirements, systemd unit, and env example.
 7. Add unit tests for conversion and command validation.
 8. Deploy and run the verification matrix.
@@ -314,8 +324,12 @@ Subscribe with MQTTX to `thelink/<DEVICE_ID>/evt/#` and `cmd/#` while testing.
 
 | Test | Expected |
 |---|---|
-| Send a photo from a registered chat | New unique `.bin` appears in the image directory; URL returns 200 and 41,036 bytes; `evt/log` reports the download; `evt/status.image` updates; e-paper redraws |
-| Send the same photo twice | Two different filenames; second image is not skipped by the SD cache |
+| Send a square photo from a registered chat | Bot replies with a 200x200 preview and Send/Cancel buttons; no `.bin` or MQTT command exists yet |
+| Confirm the preview | New unique `.bin` appears in the image directory; URL returns 200 and 41,036 bytes; `evt/log` reports the download; `evt/status.image` updates; e-paper redraws |
+| Cancel the preview | Caption changes to cancelled; no `.bin`, no MQTT publish |
+| Send a non-square image | Bot replies that the image must be square (1:1); no preview, `.bin`, or MQTT publish |
+| Preview expires or is replaced | Tapping Send reports expiry and does not publish |
+| Send the same photo twice and confirm both | Two different filenames; second image is not skipped by the SD cache |
 | RGB On/Off buttons | `evt/led` shows `active` toggling |
 | RGB pattern buttons | `evt/led.pattern` matches the selected pattern |
 | RGB colour preset buttons | `evt/led.color` changes to the preset |
@@ -337,8 +351,10 @@ Subscribe with MQTTX to `thelink/<DEVICE_ID>/evt/#` and `cmd/#` while testing.
   success.
 - Broker reconnects: subscriptions are restored automatically.
 - Status timeout: bot reports that the device did not answer in time.
-- Converter exception: bot replies with a generic conversion failure and logs
-  the detail; no partial file is published.
+- Non-square or invalid image: bot replies with the validation message; no
+  preview, partial file, or MQTT command is produced.
+- Unexpected converter exception: bot replies with a generic conversion failure
+  and logs the detail; no partial file is published.
 - Telegram restart: pending updates are dropped to avoid replaying old photos
   (`drop_pending_updates=True`).
 
@@ -356,7 +372,75 @@ Subscribe with MQTTX to `thelink/<DEVICE_ID>/evt/#` and `cmd/#` while testing.
 - The device still fetches over plain HTTP and connects to a plaintext MQTT
   broker. That is the current deployment; TLS is a separate hardening task.
 
-## 14. Future work
+## 14. Mutual peer images and status
+
+All interactions use private chats. Registration still binds a chat to its own
+device; the shared device pairing code is separate from a user-to-user invite.
+Multiple chats may register the same device; the last confirmed image wins.
+
+1. Both people register their own devices with `/register <device_id> <pairing_code>`.
+2. A sends `/invite`, then shares the six-character code privately with B. Codes
+   use an unambiguous alphabet, expire after 10 minutes by default, and are single
+   use. Creating a new invite replaces the previous outstanding invite. Both
+   participants need a free peer slot. Redemption is limited to five attempts
+   per private chat per minute (the in-memory limit resets on service restart).
+3. B sends `/pair <code>`. Both people can now see the other in `/to` or Recipient.
+4. Choose a recipient, then upload a square image. The exact 200x200 display
+   preview uses the recipient's threshold/invert settings. Send confirms that
+   prepared binary; Cancel, expiry, or replacing a preview leaves the device
+   untouched. There is at most one pending preview per sender.
+5. `/status` uses the active recipient. My device and peer buttons select a status
+   destination without changing the sticky image recipient. Refresh repeats that
+   status destination. Concurrent requests for one device receive the same reply.
+6. `/me` resets image delivery to the sender's device. RGB, notification and audio
+   controls require Me; they never control a peer's hardware.
+7. `/unpair` asks for confirmation, then removes both directions, revokes both
+   participants' invites and cancels pending previews. Unregistering also removes
+   peer links and invites. Stale recipient selections reset to Me with one notice.
+
+Every confirmation checks the sender, chat, mutual link and current destination
+device again. Queued sends recheck before asset creation and MQTT publishing.
+Changing a destination registration invalidates its pending preview. Peer sends
+omit public download URLs from Telegram. The bot sends neither a recipient DM nor
+a Telegram copy of the image.
+
+SQLite creates `peer_links` and `pair_invites` automatically at startup, preserving
+existing registrations. No manual migration is required, including databases from
+the earlier peer schema. Pair creation/removal and code redemption are atomic.
+
+`THELINK_PAIRS` is an optional admin fallback for mutually consenting users whose
+private chat IDs are already registered. A missing registration or exceeded peer
+limit stops startup with a clear error. Seeds are idempotent but reapplied on every
+restart: remove this environment variable after initial pairing so `/unpair`
+remains effective across restarts. Invite pairing is the normal flow.
+
+Asset names contain eight random bytes (`tg-YYYYmmdd-HHMMSS-16hex.bin`), remain
+below the firmware filename/URL limits, and retain the existing cleanup prefix.
+Nginx URLs are public bearer URLs: protect the bot environment and avoid sharing
+logs. Logs identify actor chat, target chat, device, filename and server-side URL.
+Restrict the bot's MQTT account to write `thelink/<DEVICE_ID>/cmd/#` and read
+`thelink/<DEVICE_ID>/evt/status` for the devices it serves. Account for the bot's
+wildcard status subscription when configuring Mosquitto ACLs. Keep asset retention
+at least as long as the expected offline window; a device reboot may request an
+old cached filename. Cleanup runs at startup; use an operator-managed periodic
+job if the service remains running beyond the retention interval.
+
+Verify locally in the dependency environment:
+
+```powershell
+& "C:\Users\cardo\AppData\Local\Temp\opencode\thelink-venv314\Scripts\python.exe" -m unittest discover -s Server\tests -v
+& "C:\Users\cardo\AppData\Local\Temp\opencode\thelink-venv314\Scripts\python.exe" -m ruff check --select E9,F63,F7,F82,F401 Server/thelink_bot Server/tests scripts/png_to_epaper.py
+```
+
+After installing the updated server files and environment, restart
+`sudo systemctl restart thelink-bot.service` and inspect
+`sudo journalctl -u thelink-bot.service -n 100 --no-pager`. Use two Telegram accounts
+and two devices to verify pairing, preview/confirm in both directions, status,
+own-device controls after `/me`, and revocation after `/unpair`. Confirm a third
+account cannot select either device. Live delivery remains a deployment check;
+the automated suite uses temporary SQLite databases and fake MQTT/Telegram calls.
+
+## 15. Future work
 
 - Enable audio uploads: implement the ffmpeg → s16le PCM processor and flip
   `AUDIO_UPLOAD_ENABLED`.

@@ -43,7 +43,7 @@ class AssetStore:
         filename = "%s-%s-%s%s" % (
             safe_prefix,
             stamp,
-            secrets.token_hex(4),
+            secrets.token_hex(8),
             suffix,
         )
         target = self.directory / filename
@@ -67,7 +67,9 @@ class AssetStore:
     def public_url(self, filename: str) -> str:
         return "%s/%s" % (self.base_url, quote(filename))
 
-    def cleanup(self, max_age_days: int, suffixes: tuple[str, ...] = (".bin", ".pcm")) -> int:
+    def cleanup(
+        self, max_age_days: int, suffixes: tuple[str, ...] = (".bin", ".pcm")
+    ) -> int:
         cutoff = time.time() - max_age_days * 86400
         removed = 0
         if not self.directory.is_dir():

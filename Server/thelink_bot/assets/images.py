@@ -55,11 +55,14 @@ class ImageAssetProcessor:
         if not data:
             raise AssetError("The uploaded image was empty.")
         module = _load_converter()
+        validation_error = getattr(module, "ImageValidationError", None)
         try:
             binary = module.convert_image_bytes(
                 data, threshold=threshold, invert=invert, dither=dither
             )
         except Exception as exc:
+            if validation_error is not None and isinstance(exc, validation_error):
+                raise AssetError(str(exc)) from exc
             raise AssetError("Could not convert image: %s" % exc) from exc
         if len(binary) != EXPECTED_SIZE:
             raise AssetError(
@@ -67,3 +70,18 @@ class ImageAssetProcessor:
                 % (len(binary), EXPECTED_SIZE)
             )
         return binary
+
+    def preview_png(self, binary: bytes) -> bytes:
+        module = _load_converter()
+        render = getattr(module, "render_preview_png", None)
+        if render is None:
+            raise CommandUnavailable(
+                "The image converter does not support previews."
+            )
+        validation_error = getattr(module, "ImageValidationError", None)
+        try:
+            return render(binary)
+        except Exception as exc:
+            if validation_error is not None and isinstance(exc, validation_error):
+                raise AssetError(str(exc)) from exc
+            raise AssetError("Could not render preview: %s" % exc) from exc

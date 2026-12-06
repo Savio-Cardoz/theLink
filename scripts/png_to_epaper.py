@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
-Convert an image to a 200x200 black-and-white .bin file compatible with the
-TheLink e-paper display (LVGL I8 format).
+Convert a square image to a 200x200 black-and-white .bin file compatible with
+the TheLink e-paper display (LVGL I8 format).
+
+Input images must have a 1:1 aspect ratio (width == height). Non-square images
+are rejected before resizing so they are never distorted.
 
 Output format:
   - 12-byte LVGL image header
@@ -11,12 +14,13 @@ Output format:
 The conversion functions are importable so the Telegram bot can reuse them
 without shelling out:
 
-    from png_to_epaper import convert_image_bytes
+    from png_to_epaper import convert_image_bytes, render_preview_png
     blob = convert_image_bytes(image_bytes, threshold=128, invert=False)
+    preview = render_preview_png(blob)
 
 Usage:
     python png_to_epaper.py input.png [output.bin] [--threshold 128] [--invert]
-                            [--dither]
+                            [--dither] [--preview]
 """
 
 import argparse
@@ -37,10 +41,15 @@ PALETTE_SIZE = 256 * 4   # 256 entries, 4 bytes each (BGRA)
 HEADER_SIZE = 12
 PIXEL_COUNT = WIDTH * HEIGHT
 EXPECTED_FILE_SIZE = HEADER_SIZE + PALETTE_SIZE + PIXEL_COUNT  # 41036 bytes
+MAX_INPUT_PIXELS = 50_000_000
 
 # LVGL 9.x I8 color format
 LV_IMG_CF_I8 = 0x07
 LV_IMAGE_HEADER_MAGIC = 0x0019
+
+
+class ImageValidationError(ValueError):
+    """The image does not meet the display contract."""
 
 
 def _require_pillow() -> None:
@@ -93,9 +102,33 @@ def _prepare_image(img):
     return img
 
 
+def _check_pixel_limit(img) -> None:
+    _require_pillow()
+    width, height = img.size
+    if width <= 0 or height <= 0:
+        raise ImageValidationError("Image has no pixels.")
+    if width * height > MAX_INPUT_PIXELS:
+        raise ImageValidationError(
+            "Image is too large (%dx%d). Reduce it below %d pixels and try again."
+            % (width, height, MAX_INPUT_PIXELS)
+        )
+
+
+def _validate_square(img) -> None:
+    width, height = img.size
+    if width <= 0 or height <= 0:
+        raise ImageValidationError("Image has no pixels.")
+    if width != height:
+        raise ImageValidationError(
+            "Image must be square (1:1). Got %dx%d. "
+            "Crop it to a square and send it again." % (width, height)
+        )
+
+
 def _to_gray(img):
     _require_pillow()
     img = _prepare_image(img)
+    _validate_square(img)
     img = img.resize((WIDTH, HEIGHT), _lanczos_filter())
     return img.convert("L")
 
@@ -139,10 +172,35 @@ def _indices_dither(gray, threshold: int, invert: bool) -> bytearray:
     return indices
 
 
+def render_preview_png(binary: bytes) -> bytes:
+    """Render a converted I8 binary as a 200x200 black-and-white PNG."""
+    _require_pillow()
+    if len(binary) != EXPECTED_FILE_SIZE:
+        raise ImageValidationError(
+            "Expected %d bytes, got %d." % (EXPECTED_FILE_SIZE, len(binary))
+        )
+    magic, color_format, _flags, width, height, _reserved = struct.unpack(
+        "<HHHHHH", binary[:HEADER_SIZE]
+    )
+    if (
+        magic != LV_IMAGE_HEADER_MAGIC
+        or color_format != LV_IMG_CF_I8
+        or (width, height) != (WIDTH, HEIGHT)
+    ):
+        raise ImageValidationError("Binary is not a 200x200 LVGL I8 image.")
+    indices = binary[HEADER_SIZE + PALETTE_SIZE:]
+    pixels = bytes(0 if index == 0 else 255 for index in indices)
+    image = Image.frombytes("L", (WIDTH, HEIGHT), pixels)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def convert_pil_image(img, threshold: int = 128, invert: bool = False,
                       dither: bool = False) -> bytes:
     """Convert an already-open PIL image to the 41,036-byte I8 binary."""
     _require_pillow()
+    _check_pixel_limit(img)
     threshold = max(0, min(255, int(threshold)))
     gray = _to_gray(img)
     if dither:
@@ -157,15 +215,17 @@ def convert_image_bytes(data: bytes, threshold: int = 128,
     """Convert encoded image bytes (PNG/JPEG/...) to the I8 binary."""
     _require_pillow()
     with Image.open(io.BytesIO(data)) as img:
+        _check_pixel_limit(img)
         img.load()
         return convert_pil_image(img, threshold, invert, dither)
 
 
 def convert_image(input_path: str, threshold: int = 128,
                   invert: bool = False, dither: bool = False) -> bytes:
-    """Load an image file, resize to 200x200, return I8 binary."""
+    """Load a square image file, resize to 200x200, return I8 binary."""
     _require_pillow()
     with Image.open(input_path) as img:
+        _check_pixel_limit(img)
         img.load()
         return convert_pil_image(img, threshold, invert, dither)
 
@@ -177,8 +237,8 @@ def main():
         sys.exit(1)
 
     parser = argparse.ArgumentParser(
-        description="Convert an image to a 200x200 B&W .bin for the TheLink "
-                    "e-paper display."
+        description="Convert a square (1:1) image to a 200x200 B&W .bin for the "
+                    "TheLink e-paper display."
     )
     parser.add_argument("input", help="Input image path (PNG, JPEG, ...)")
     parser.add_argument("output", nargs="?", default=None,
@@ -203,6 +263,20 @@ def main():
 
     output_path = Path(args.output) if args.output else input_path.with_suffix(".bin")
 
+    try:
+        binary = convert_image(
+            str(input_path), args.threshold, args.invert, args.dither
+        )
+    except ImageValidationError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except Image.DecompressionBombError as exc:
+        print(f"Error: image is too large: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, ValueError) as exc:
+        print(f"Error: could not read image: {exc}", file=sys.stderr)
+        sys.exit(1)
+
     print(f"Input:   {input_path}")
     print(f"Output:  {output_path}")
     print(f"Size:    {WIDTH}x{HEIGHT}")
@@ -210,21 +284,20 @@ def main():
     print(f"Invert:  {args.invert}")
     print(f"Dither:  {args.dither}")
 
-    binary = convert_image(str(input_path), args.threshold, args.invert, args.dither)
-
-    output_path.write_bytes(binary)
+    try:
+        output_path.write_bytes(binary)
+    except OSError as exc:
+        print(f"Error: could not write {output_path}: {exc}", file=sys.stderr)
+        sys.exit(1)
     print(f"Wrote {len(binary)} bytes (expected {EXPECTED_FILE_SIZE})")
 
     if args.preview:
         preview_path = input_path.with_name(input_path.stem + "_preview.png")
-        # Re-read the indices from the binary and render as a preview
-        indices = binary[HEADER_SIZE + PALETTE_SIZE:]
-        preview = Image.new("L", (WIDTH, HEIGHT))
-        px = preview.load()
-        for i, idx in enumerate(indices):
-            # Index 0 = black (0), Index 1 = white (255)
-            px[i % WIDTH, i // WIDTH] = 0 if idx == 0 else 255
-        preview.save(str(preview_path))
+        try:
+            preview_path.write_bytes(render_preview_png(binary))
+        except OSError as exc:
+            print(f"Error: could not write {preview_path}: {exc}", file=sys.stderr)
+            sys.exit(1)
         print(f"Preview: {preview_path}")
 
     print("Done.")

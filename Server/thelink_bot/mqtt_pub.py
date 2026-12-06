@@ -58,7 +58,7 @@ class MqttPublisher:
         self._client.on_message = self._on_message
         self._connected = threading.Event()
         self._lock = threading.Lock()
-        self._waiters: dict[str, _Waiter] = {}
+        self._waiters: dict[str, list[_Waiter]] = {}
         self._started = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -111,10 +111,11 @@ class MqttPublisher:
         if not isinstance(payload, dict):
             return
         with self._lock:
-            waiter = self._waiters.get(device_id)
-            if waiter is not None:
-                waiter.payload = payload
-                waiter.event.set()
+            waiters = self._waiters.get(device_id)
+            if waiters:
+                for waiter in waiters:
+                    waiter.payload = payload
+                    waiter.event.set()
 
     # -- publishing --------------------------------------------------------
     def publish(self, device_id: str, suffix: str, payload: dict) -> str:
@@ -139,7 +140,7 @@ class MqttPublisher:
     def publish_and_wait_status(self, device_id: str, timeout: float) -> dict | None:
         waiter = _Waiter(threading.Event())
         with self._lock:
-            self._waiters[device_id] = waiter
+            self._waiters.setdefault(device_id, []).append(waiter)
         try:
             self.publish(device_id, "status", {})
             if waiter.event.wait(timeout):
@@ -147,4 +148,11 @@ class MqttPublisher:
             return None
         finally:
             with self._lock:
-                self._waiters.pop(device_id, None)
+                waiters = self._waiters.get(device_id)
+                if waiters is not None:
+                    try:
+                        waiters.remove(waiter)
+                    except ValueError:
+                        pass
+                    if not waiters:
+                        self._waiters.pop(device_id, None)

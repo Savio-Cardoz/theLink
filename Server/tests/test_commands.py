@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from pathlib import Path
 SERVER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVER_DIR))
 
+from thelink_bot.assets.audio import AudioAssetProcessor  # noqa: E402
 from thelink_bot.assets.images import EXPECTED_SIZE, ImageAssetProcessor  # noqa: E402
 from thelink_bot.assets.store import AssetStore  # noqa: E402
 from thelink_bot.commands import default_commands  # noqa: E402
@@ -18,7 +20,9 @@ from thelink_bot.commands.display import DisplayCommand  # noqa: E402
 from thelink_bot.commands.notification import NotificationCommand  # noqa: E402
 from thelink_bot.commands.rgb import RgbCommand  # noqa: E402
 from thelink_bot.commands.status import StatusCommand  # noqa: E402
-from thelink_bot.errors import ValidationError  # noqa: E402
+from thelink_bot.dispatcher import Dispatcher  # noqa: E402
+from thelink_bot.errors import AssetError, ValidationError  # noqa: E402
+from thelink_bot.previews import PreviewStore  # noqa: E402
 from thelink_bot.store import RegistrationStore  # noqa: E402
 from thelink_bot.validation import (  # noqa: E402
     normalize_device_id,
@@ -161,7 +165,7 @@ class ConversionTests(unittest.TestCase):
         import io
         import struct
 
-        image = Image.new("RGB", (320, 240), "white")
+        image = Image.new("RGB", (320, 320), "white")
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
         binary = ImageAssetProcessor().prepare(buffer.getvalue())
@@ -173,6 +177,115 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(magic, 0x0019)
         self.assertEqual(color_format, 0x07)
         self.assertEqual((width, height), (200, 200))
+
+    def test_rejects_non_square_images(self):
+        import io
+
+        image = Image.new("RGB", (320, 240), "white")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        with self.assertRaises(AssetError) as caught:
+            ImageAssetProcessor().prepare(buffer.getvalue())
+        message = str(caught.exception)
+        self.assertIn("square", message)
+        self.assertIn("320x240", message)
+
+    def test_preview_is_200x200_png(self):
+        import io
+
+        image = Image.new("RGB", (64, 64), "white")
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        processor = ImageAssetProcessor()
+        binary = processor.prepare(buffer.getvalue())
+        preview = processor.preview_png(binary)
+        self.assertTrue(preview.startswith(b"\x89PNG\r\n\x1a\n"))
+        with Image.open(io.BytesIO(preview)) as rendered:
+            self.assertEqual(rendered.size, (200, 200))
+
+
+class PreviewStoreTests(unittest.TestCase):
+    def _command(self):
+        return DisplayCommand().from_image(b"image")
+
+    def test_one_active_preview_per_chat(self):
+        now = [100.0]
+        store = PreviewStore(10, clock=lambda: now[0])
+        first = store.put(
+            chat_id=1, user_id=7, device_id="A", command=self._command()
+        )
+        second = store.put(
+            chat_id=1, user_id=7, device_id="A", command=self._command()
+        )
+        self.assertIsNone(store.get(first.token))
+        self.assertIs(store.get(second.token), second)
+        self.assertEqual(len(store), 1)
+
+    def test_expired_preview_is_removed(self):
+        now = [0.0]
+        store = PreviewStore(10, clock=lambda: now[0])
+        pending = store.put(
+            chat_id=1, user_id=7, device_id="A", command=self._command()
+        )
+        now[0] = 10.0
+        self.assertIsNone(store.get(pending.token))
+        self.assertEqual(len(store), 0)
+
+    def test_pop_requires_the_original_user(self):
+        now = [0.0]
+        store = PreviewStore(10, clock=lambda: now[0])
+        pending = store.put(
+            chat_id=1, user_id=7, device_id="A", command=self._command()
+        )
+        self.assertIsNone(store.pop(pending.token, user_id=99))
+        self.assertIsNotNone(store.get(pending.token))
+        self.assertIsNotNone(store.pop(pending.token, user_id=7))
+        self.assertIsNone(store.get(pending.token))
+
+
+class DispatcherTests(unittest.TestCase):
+    def test_prepared_image_skips_conversion(self):
+        class FakePublisher:
+            def __init__(self):
+                self.calls = []
+
+            def publish(self, device_id, suffix, payload):
+                self.calls.append((device_id, suffix, dict(payload)))
+                return "thelink/%s/cmd/%s" % (device_id, suffix)
+
+        class StubImages:
+            expected_size = EXPECTED_SIZE
+
+            def prepare(self, *args, **kwargs):
+                raise AssertionError("prepared assets must not be reconverted")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            registrations = RegistrationStore(Path(tmp) / "reg.db")
+            registrations.init()
+            registrations.register(1, "0a1b2c3d4e5f")
+            publisher = FakePublisher()
+            assets = AssetStore(
+                Path(tmp) / "assets", "http://host/esp32_images"
+            )
+            dispatcher = Dispatcher(
+                registrations,
+                publisher,
+                assets,
+                StubImages(),
+                AudioAssetProcessor(False),
+            )
+            command = DisplayCommand().from_image(b"original")
+            self.assertIsNotNone(command.asset)
+            command.asset.prepared = b"\x00" * EXPECTED_SIZE
+            result = asyncio.run(dispatcher.send(1, command))
+            self.assertEqual(publisher.calls[0][0], "0A1B2C3D4E5F")
+            self.assertEqual(publisher.calls[0][1], "display")
+            self.assertTrue(
+                result.payload["download"].startswith(
+                    "http://host/esp32_images/"
+                )
+            )
+            self.assertTrue((Path(tmp) / "assets" / result.filename).is_file())
 
 
 @unittest.skipUnless(HAVE_PAHO, "paho-mqtt is not installed")

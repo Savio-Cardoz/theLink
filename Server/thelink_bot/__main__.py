@@ -10,7 +10,7 @@ from .assets.images import ImageAssetProcessor
 from .assets.store import AssetStore
 from .config import Config
 from .dispatcher import Dispatcher
-from .errors import ConfigError
+from .errors import BotError, ConfigError
 from .mqtt_pub import MqttPublisher
 from .store import RegistrationStore
 from .telegram_app import build_application
@@ -29,9 +29,18 @@ def main() -> int:
         level=getattr(logging, config.log_level, logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # HTTP request URLs contain the Telegram bot token, including at INFO level.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
     store = RegistrationStore(config.registration_db)
     store.init()
+    try:
+        for a_chat_id, b_chat_id in config.seed_pairs:
+            store.link_peers(a_chat_id, b_chat_id, max_peers=config.max_peers)
+    except BotError as exc:
+        logger.error("Could not apply THELINK_PAIRS: %s", exc)
+        return 2
 
     assets = AssetStore(config.image_dir, config.image_base_url)
     assets.ensure()

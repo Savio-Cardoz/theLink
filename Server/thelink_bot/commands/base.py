@@ -19,6 +19,7 @@ class AssetJob:
     data: bytes
     filename_hint: str = ""
     options: dict = field(default_factory=dict)
+    prepared: bytes | None = None
 
 
 @dataclass

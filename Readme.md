@@ -160,9 +160,11 @@ Downloads a picture from the server, saves it on the SD card, and shows it on th
 
 **Before you send an image — turn your photo into e-paper format.**
 
-The screen is monochrome and 200x200. Ordinary JPG/PNG files won't work: you first
-convert yours into the special `.bin` format the screen understands, host it on your
-own HTTP server, then point the message at it.
+The screen is monochrome and 200x200. The input image must be square (1:1); the
+converter rejects non-square images rather than distorting them. Ordinary JPG/PNG
+files won't work directly: you first convert yours into the special `.bin` format
+the screen understands, host it on your own HTTP server, then point the message at
+it.
 
 1. **Convert your photo** with the included script (run it on your computer, in the
    project folder):
