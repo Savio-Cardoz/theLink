@@ -1,0 +1,3 @@
+python-telegram-bot>=21.6,<23
+paho-mqtt>=2.1,<3
+Pillow>=10.0

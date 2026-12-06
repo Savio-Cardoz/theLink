@@ -1,0 +1,22 @@
+[Unit]
+Description=theLink Telegram bot
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thelink
+Group=thelink
+WorkingDirectory=/opt/thelink-bot
+Environment=PYTHONPATH=/opt/thelink-bot/Server
+EnvironmentFile=/etc/thelink-bot.env
+ExecStart=/opt/thelink-bot/.venv/bin/python -m thelink_bot
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/www/thelink/esp32_images /var/lib/thelink-bot
+
+[Install]
+WantedBy=multi-user.target

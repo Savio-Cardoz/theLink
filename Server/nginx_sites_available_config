@@ -1,0 +1,36 @@
+ubuntu@cardoz:/var/www/thelink/esp32_images$ cat /etc/nginx/sites-available/auth_server
+server {
+    listen 80;
+    server_name _;
+
+    location = / {
+            default_type text/plain;
+            return 200 "image server ok\n";
+    }
+
+    location / {
+            return 404;
+    }
+
+    location /esp32_images/ {
+            root /var/www/thelink;
+            try_files $uri =404;
+            autoindex off;
+    }
+}
+
+server{
+        listen 443 ssl;
+        server_name 80.225.207.106;
+        ssl_certificate         /etc/ssl/certs/server.crt;
+        ssl_certificate_key     /etc/ssl/private/server.key;
+
+        ssl_protocols           TLSv1.2 TLSv1.3;
+        ssl_ciphers             HIGH:!aNULL:!MD5;
+
+        location /esp32_images/ {
+                root /var/www/thelink;
+                try_files $uri =404;
+                autoindex off;
+        }
+}

@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>theLink — Architecture Study Guide</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --bg-soft: #151b23;
+  --panel: #1a222c;
+  --panel-2: #202a36;
+  --border: #2d3a49;
+  --text: #dce4ee;
+  --muted: #93a4b8;
+  --accent: #5ec8c8;
+  --accent-2: #f0b46a;
+  --accent-3: #9d8df1;
+  --good: #71c98a;
+  --warn: #e9b85c;
+  --bad: #f07a7a;
+  --code-bg: #0a0f15;
+}
+html[data-theme="light"] {
+  --bg: #f7f9fb;
+  --bg-soft: #eef2f6;
+  --panel: #ffffff;
+  --panel-2: #f1f5f9;
+  --border: #d5dee7;
+  --text: #1d2935;
+  --muted: #566779;
+  --accent: #0b7d80;
+  --accent-2: #a15c00;
+  --accent-3: #5b46b5;
+  --good: #217a43;
+  --warn: #966200;
+  --bad: #a92f2f;
+  --code-bg: #eef2f6;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre, .mono { font-family: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+
+/* Layout */
+.layout { display: flex; align-items: flex-start; }
+nav.toc {
+  position: sticky; top: 0; height: 100vh; width: 290px; flex: 0 0 290px;
+  overflow-y: auto; padding: 22px 18px 40px 24px;
+  background: var(--bg-soft); border-right: 1px solid var(--border);
+}
+nav.toc h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 0 0 12px; }
+nav.toc a { display: block; color: var(--muted); font-size: 13px; padding: 4px 8px; border-left: 2px solid transparent; border-radius: 0 4px 4px 0; }
+nav.toc a:hover { color: var(--text); background: var(--panel); text-decoration: none; }
+nav.toc a.active { color: var(--accent); border-left-color: var(--accent); background: var(--panel); font-weight: 600; }
+nav.toc a.sub { padding-left: 24px; font-size: 12px; }
+main { flex: 1; min-width: 0; max-width: 1120px; padding: 40px 48px 120px; margin: 0 auto; }
+
+/* Header */
+header.hero {
+  border: 1px solid var(--border); border-radius: 14px;
+  background: linear-gradient(135deg, var(--panel) 0%, var(--bg-soft) 100%);
+  padding: 32px 36px; margin-bottom: 36px;
+}
+header.hero h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: -.02em; }
+header.hero .subtitle { color: var(--accent); font-size: 17px; margin: 0 0 18px; }
+header.hero p { color: var(--muted); margin: 0 0 18px; max-width: 760px; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
+.badge.k { color: var(--accent); border-color: var(--accent); }
+
+/* Sections */
+section { scroll-margin-top: 20px; margin-bottom: 56px; }
+h2.sec { font-size: 25px; margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); letter-spacing: -.01em; }
+h2.sec .num { color: var(--accent-3); font-weight: 400; margin-right: 10px; }
+h3 { font-size: 18px; margin: 28px 0 8px; color: var(--text); }
+h4 { font-size: 15px; margin: 20px 0 6px; color: var(--accent-2); }
+p { margin: 10px 0; }
+ul, ol { padding-left: 22px; }
+li { margin: 5px 0; }
+.lead { color: var(--muted); font-size: 15px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; margin: 16px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+th { background: var(--panel-2); color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--panel); }
+td code, p code, li code, th code { font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--accent-2); }
+
+/* Cards & callouts */
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 16px 0; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+.card h4 { margin-top: 0; color: var(--accent); }
+.card p:last-child { margin-bottom: 0; }
+.card .k { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.note, .warn, .danger, .tip {
+  border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px;
+  padding: 12px 16px; margin: 16px 0; background: var(--panel);
+}
+.note { border-left-color: var(--accent); }
+.tip { border-left-color: var(--good); }
+.warn { border-left-color: var(--warn); }
+.danger { border-left-color: var(--bad); }
+.note strong, .warn strong, .danger strong, .tip strong { display: block; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.note strong { color: var(--accent); } .tip strong { color: var(--good); }
+.warn strong { color: var(--warn); } .danger strong { color: var(--bad); }
+
+/* Ref chips */
+.ref { font-family: "Cascadia Code", Consolas, monospace; font-size: 11.5px; color: var(--muted); background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+
+/* Code blocks */
+pre {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px 18px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; margin: 14px 0;
+}
+pre .c { color: var(--muted); }
+pre .k { color: var(--accent-3); }
+pre .s { color: var(--good); }
+pre .n { color: var(--accent-2); }
+pre .f { color: var(--accent); }
+
+/* Flow diagram pieces */
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; }
+.box.hi { border-color: var(--accent); color: var(--accent); }
+.box.warnbox { border-color: var(--warn); color: var(--warn); }
+.arrow { color: var(--muted); font-size: 18px; }
+svg { max-width: 100%; height: auto; display: block; margin: 18px auto; }
+svg text { font-family: inherit; }
+
+/* Priority tags */
+.tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; padding: 1px 7px; border-radius: 4px; text-transform: uppercase; }
+.tag.p0 { color: var(--bad); background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.tag.p1 { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.tag.p2 { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.tag.p3 { color: var(--accent-3); background: color-mix(in srgb, var(--accent-3) 15%, transparent); }
+
+/* Steps */
+ol.steps { counter-reset: step; list-style: none; padding-left: 0; }
+ol.steps > li { position: relative; padding: 10px 0 10px 46px; border-left: 1px solid var(--border); margin-left: 14px; }
+ol.steps > li::before {
+  counter-increment: step; content: counter(step);
+  position: absolute; left: -14px; top: 10px; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--panel-2); border: 1px solid var(--accent); color: var(--accent);
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+}
+ol.steps > li:last-child { border-left-color: transparent; }
+
+/* Misc */
+hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+.footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 18px; }
+#themeBtn { position: fixed; top: 14px; right: 18px; z-index: 10; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px; cursor: pointer; font-size: 12px; }
+.kbd { font-size: 11px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel-2); }
+
+@media (max-width: 900px) {
+  nav.toc { display: none; }
+  main { padding: 28px 18px 80px; }
+  header.hero { padding: 24px 20px; }
+  header.hero h1 { font-size: 27px; }
+}
+@media print {
+  nav.toc, #themeBtn { display: none; }
+  body { background: #fff; color: #000; }
+  main { max-width: none; padding: 0; }
+  section { break-inside: avoid; }
+  .card, .table-wrap, pre { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<button id="themeBtn" type="button" title="Toggle light/dark">Light mode</button>
+<div class="layout">
+<nav class="toc" aria-label="Table of contents">
+  <h2>theLink / study index</h2>
+  <a href="#overview">1. System at a glance</a>
+  <a href="#repo" class="sub">Repository map</a>
+  <a href="#build" class="sub">Build &amp; deploy</a>
+  <a href="#boot">2. Boot sequence</a>
+  <a href="#tasks" class="sub">Task &amp; thread map</a>
+  <a href="#layers">3. Layered architecture</a>
+  <a href="#mqtt">4. MQTT contract</a>
+  <a href="#lifecycles" class="sub">Command lifecycles</a>
+  <a href="#download">5. Download pipeline</a>
+  <a href="#subsystems">6. Subsystems</a>
+  <a href="#display" class="sub">Display / e-paper</a>
+  <a href="#led" class="sub">LED ring</a>
+  <a href="#audio" class="sub">Audio &amp; I2C</a>
+  <a href="#sensing" class="sub">Sensing &amp; time</a>
+  <a href="#ota" class="sub">OTA &amp; partitions</a>
+  <a href="#provisioning" class="sub">Provisioning</a>
+  <a href="#server" class="sub">Server prototype</a>
+  <a href="#state">7. State &amp; persistence</a>
+  <a href="#concurrency">8. Concurrency model</a>
+  <a href="#security">9. Security posture</a>
+  <a href="#compromises">10. Compromises today</a>
+  <a href="#scaling">11. Scaling roadmap</a>
+  <a href="#appendix">12. Study checklist</a>
+</nav>
+
+<main>
+<header class="hero">
+  <h1>theLink — Architecture Study Guide</h1>
+  <p class="subtitle">ESP32-S3 e-paper notification appliance: firmware, wire protocol, storage, and evolve-ability</p>
+  <p>A reference for how the device is put together and <em>why</em> it is put together this way. Every claim below is tied to a source location so this document can be re-checked against the code after future changes. It covers the current implementation, the deliberate shortcuts taken to ship it, and a prioritized path to running it at fleet scale.</p>
+  <div class="badges">
+    <span class="badge k">ESP-IDF v5.4.1</span>
+    <span class="badge k">C++17 / C</span>
+    <span class="badge">FreeRTOS</span>
+    <span class="badge">MQTT v5</span>
+    <span class="badge">BLE provisioning</span>
+    <span class="badge">LVGL</span>
+    <span class="badge">FAT32 / SDMMC</span>
+    <span class="badge">Python Flask prototype</span>
+  </div>
+</header>
+
+<!-- ================================================================ -->
+<section id="overview">
+  <h2 class="sec"><span class="num">01</span>System at a glance</h2>
+  <p class="lead">theLink is a single-purpose appliance: a small always-on desk device that receives a "surprise" from a person and renders it quietly as a picture on e-paper, a glow on an LED ring, and optionally a sound. There is no phone notification and no always-listening agent in the shipped firmware.</p>
+
+  <div class="grid">
+    <div class="card"><span class="k">PHYSICAL</span><h4>Waveshare 1.54" ESP32-S3 e-paper unit</h4><p>200×200 monochrome e-paper, ESP32-S3 (Wi-Fi + BLE), speaker, microphone, microSD socket, SHTC3 sensor, PCF85063 RTC. A 16-LED WS2812 ring is wired to GPIO 2. <span class="ref">Readme.md:18-42</span></p></div>
+    <div class="card"><span class="k">CONTROL PLANE</span><h4>MQTT over Wi-Fi</h4><p>Per-device topic tree <code>thelink/&lt;device-id&gt;/cmd/*</code> and <code>evt/*</code>. Commands are JSON; state events are mostly retained so late subscribers see current state. Default broker is a public MQTT broker. <span class="ref">identity.cpp:25-72</span></p></div>
+    <div class="card"><span class="k">SETUP</span><h4>BLE provisioning, one-time</h4><p>QR code drawn on the e-paper, Espressif Provisioning app supplies Wi-Fi credentials. The LED ring pulses at 0.5 / 1.5 / 3 s to express provisioning state. Holding the rear button at boot wipes NVS. <span class="ref">app_main.cpp:34-95</span></p></div>
+    <div class="card"><span class="k">CONTENT</span><h4>Download → SD card → render</h4><p>Images, sounds, and firmware are fetched over plain HTTP into <code>/sdcard</code>, then consumed by the display, audio, or OTA subsystem. Images must be pre-converted to LVGL I8 200×200 format by a host-side script. <span class="ref">scripts/png_to_epaper.py</span></p></div>
+  </div>
+
+  <h3 id="repo">Repository map</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Path</th><th>Role</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>main/</code></td><td>Application layer, one controller per capability</td><td><code>app_main.cpp</code> is the composition root; <code>app_common.*</code> is the tiny service locator; <code>identity.cpp</code> owns the topic tree; <code>Kconfig.projbuild</code> holds build-time settings.</td></tr>
+      <tr><td><code>components/</code></td><td>Board support packages (BSPs)</td><td><code>epaper_driver_bsp</code>, <code>led_strip</code>, <code>codec_board</code>, <code>i2c_bsp</code>, <code>sdcard_manager</code>, <code>shtc3_bsp</code>, <code>pcf85063_bsp</code>, <code>mqtt_logger</code>, <code>user_app</code> (LVGL UI).</td></tr>
+      <tr><td><code>Server/</code></td><td>Standalone Python prototype</td><td><code>auth.py</code> implements a challenge/response and a Mongo-backed message queue. Not wired into the shipped firmware path; see <a href="#server">§6.8</a>.</td></tr>
+      <tr><td><code>scripts/</code></td><td>Host tooling</td><td><code>build.py</code> (profiles + secret prompts), <code>flash_all.py</code> (full production flash incl. otadata), <code>mqtt_secrets.py</code>, <code>png_to_epaper.py</code>.</td></tr>
+      <tr><td><code>docs/</code></td><td>Images only (currently <code>v2_build.jpg</code>)</td><td>This study guide lives here.</td></tr>
+      <tr><td><code>partitions.csv</code> / <code>partitions_dev.csv</code></td><td>Prod OTA layout / dev single-app layout</td><td>Offsets are shared with the external <code>esp32_factory_app</code> bootloader. <span class="ref">partitions.csv:1-7</span></td></tr>
+      <tr><td><code>sdkconfig*</code>, <code>dependencies.lock</code>, <code>version.txt</code></td><td>Build configuration and identity</td><td><code>sdkconfig.secrets</code> is gitignored but its values are compiled into the image.</td></tr>
+      <tr><td><code>feature_wake.md</code>, <code>todo.md</code></td><td>Design notes and known defects</td><td>Wake-word is a 1,300+ line plan, not implemented. <code>todo.md</code> records the partial-download bug.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="build">Build &amp; deploy model</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Profile</th><th>Partition table</th><th>Output</th><th>Boot path</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Dev (default)</strong></td><td><code>partitions_dev.csv</code>: nvs 0x9000/0x6000, phy_init, factory 0x10000/0x7f0000</td><td><code>build-dev/</code></td><td>App boots directly from <code>factory</code>; no otadata, no OTA slots, no factory bootloader app. <span class="ref">partitions_dev.csv:1-10</span></td></tr>
+      <tr><td><strong>Prod</strong></td><td><code>partitions.csv</code>: nvs, otadata 0xe000, factory 0x10000/0x200000, ota_0 0x210000/0x500000</td><td><code>build/</code></td><td>External <code>esp32_factory_app</code> lives in <code>factory</code> and owns downloading/validating into <code>ota_0</code>; theLink runs from <code>ota_0</code>. <span class="ref">Readme.md:685-744</span></td></tr>
+    </tbody>
+  </table></div>
+  <p><code>build.py</code> detects a stale generated sdkconfig by hashing the defaults files, prompts for broker URL/credentials once, caches them in <code>sdkconfig.secrets</code> (chmod 0600 off Windows), and supports <code>--reprompt</code>, <code>--no-prompt</code>, <code>--clean</code>, and env-var overrides. <span class="ref">scripts/build.py:48-176</span>, <span class="ref">scripts/mqtt_secrets.py:18-32,157-181</span></p>
+  <div class="warn"><strong>Study note</strong>Credentials are a build input, not a runtime secret: they end up in <code>build*/sdkconfig</code>, <code>config/sdkconfig.h</code>, and the binary. Empty username means "connect anonymously" (an explicit decision, logged at boot). <span class="ref">mqtt_io.cpp:124-133</span></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="boot">
+  <h2 class="sec"><span class="num">02</span>Boot sequence: why the order matters</h2>
+  <p class="lead"><code>app_main()</code> is effectively a dependency-ordered initialization script. Several steps are order-critical, and the comments in the file document what breaks if they are swapped. Treat this as the firmware's "contract with itself".</p>
+  <ol class="steps">
+    <li><strong>Identity first.</strong> <code>identity_init()</code> reads the eFuse MAC, formats a 12-character uppercase device ID, and builds all 12 topic strings. Everything topic-dependent runs after it. <span class="ref">app_main.cpp:68-70</span>, <span class="ref">identity.cpp:25-73</span></li>
+    <li><strong>Register all controller handlers.</strong> LED, display, audio, OTA, status, sensor, time <code>init()</code> each register an MQTT command handler, a download-target callback, and/or an on-connect callback — before networking can trigger them. <span class="ref">app_main.cpp:72-80</span></li>
+    <li><strong>Create UI objects.</strong> <code>user_app_init()</code> and <code>user_app_display_init()</code> establish the LVGL screen. <span class="ref">app_main.cpp:82-83</span></li>
+    <li><strong>Factory reset check.</strong> GPIO 3 held low at boot (200 ms settle + 1 s confirmation) erases NVS, which removes Wi-Fi credentials and forces re-provisioning. <span class="ref">app_main.cpp:34-64,85-95</span></li>
+    <li><strong>Mount SD, load config.</strong> SDMMC (1-bit D0) at <code>/sdcard</code>, 5 open files, 16 KB allocation unit; <code>/sdcard/config.json</code> restores display path, LED state, and timezone. Auto-format is deliberately disabled to avoid destroying OTA binaries. <span class="ref">app_main.cpp:97-116</span>, <span class="ref">sdcard_manager.cpp:56-63</span></li>
+    <li><strong>UI port + NVS + OTA boot state.</strong> <code>ui_port_init()</code>, then <code>nvs_flash_init()</code> (erase/retry on corruption), then <code>ota_ctrl::init_boot_state()</code> resolves the previous update: mark first OTA boot valid, cancel rollback, clear stale intents. <span class="ref">app_main.cpp:118-134</span>, <span class="ref">ota_ctrl.cpp:310-346</span></li>
+    <li><strong>Networking foundation.</strong> TCP/IP, default event loop, Wi-Fi/OTA/provisioning event handlers, station netif, <code>esp_wifi_init()</code>. <span class="ref">app_main.cpp:136-151</span></li>
+    <li><strong>UI objects under lock, then provisioning.</strong> <code>user_ui_init()</code> calls <code>lv_obj_clean()</code>; if provisioning pushed its QR overlay first, that overlay would be deleted. The QR is created only after the base UI is locked in. <span class="ref">app_main.cpp:153-168</span></li>
+    <li><strong>Start local tasks.</strong> LVGL pinned to core 1 (8192 B, prio 4), LED animator (prio 3), display updater (prio 4), UI overlay (4096 B, prio 4). <span class="ref">app_main.cpp:170-174</span></li>
+    <li><strong>Claim I2C single-threaded.</strong> Sensor starts before audio because <code>i2c_bsp</code> adopts/creates one shared bus and "first caller wins". Starting them from separate tasks would race. Time starts last because it uses the same bus and must see the restored timezone from config. <span class="ref">app_main.cpp:176-185</span></li>
+    <li><strong>Boot kick for the display.</strong> Only after the UI exists, the display task is notified if a saved image is active. <span class="ref">app_main.cpp:187-190</span></li>
+    <li><strong>Later, on Wi-Fi:</strong> provisioning's task gets IP → removes the QR → <code>download::start()</code> → <code>mqtt_io_start()</code>. On MQTT connect, handlers subscribe to every registered command topic, initialize the MQTT logger, and fire on-connect callbacks (LED hand-off, retained state re-publish, deferred OTA outcome). <span class="ref">provisioning.cpp:678-701</span>, <span class="ref">mqtt_io.cpp:40-58</span></li>
+  </ol>
+
+  <h3 id="tasks">Task &amp; thread map</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Task / context</th><th>Priority</th><th>Stack</th><th>Blocking / trigger</th><th>Job</th></tr></thead>
+    <tbody>
+      <tr><td><code>app_main</code></td><td>startup</td><td>IDF default</td><td>sequential init</td><td>Composition root; also claims I2C before concurrency begins.</td></tr>
+      <tr><td><code>LVGL</code></td><td>4, core 1</td><td>8192</td><td>LVGL timer/5 ms tick</td><td>UI rendering, flush to e-paper driver. <span class="ref">app_main.cpp:170</span></td></tr>
+      <tr><td><code>ui_overlay_task</code></td><td>4</td><td>4096</td><td>—</td><td>Overlay updates synchronized under <code>ui_lock()</code>.</td></tr>
+      <tr><td><code>led_anim</code></td><td>3</td><td>—</td><td>pattern tick</td><td>Animates the 16-LED ring; low priority so it does not starve UI/display. <span class="ref">app_main.cpp:171-172</span>, <span class="ref">led_ctrl.cpp:561-564</span></td></tr>
+      <tr><td><code>display_update</code></td><td>4</td><td>4096</td><td><code>xTaskNotifyWait</code></td><td>Converts LVGL I8 → RGB565 into PSRAM canvas, pushes to LVGL. <span class="ref">display_ctrl.cpp:42-162,264-267</span></td></tr>
+      <tr><td><code>sensor</code></td><td>—</td><td>—</td><td>5-minute loop</td><td>Wake/measure/read/sleep SHTC3, publish retained event. <span class="ref">sensor_ctrl.cpp:25-43</span></td></tr>
+      <tr><td><code>audio_playback</code></td><td>—</td><td>—</td><td>queue/notify</td><td>16 kHz stereo I2S playback from SD or linked-in PCM. <span class="ref">audio_ctrl.cpp:35-45</span></td></tr>
+      <tr><td><code>time_task</code></td><td>—</td><td>—</td><td>event + periodic</td><td>SNTP on IP, RTC write on sync, hourly re-check, status re-publish. <span class="ref">time_ctrl.cpp:348-419</span></td></tr>
+      <tr><td><code>wifi_prov_task</code></td><td>—</td><td>—</td><td><code>xEventGroupWaitBits</code></td><td>BLE/SoftAP provisioning, QR lifecycle, starts downloader + MQTT after IP.</td></tr>
+      <tr><td><code>DlOrchestrator</code></td><td>3</td><td>4096</td><td>queue depth 5</td><td>Serial queue consumer; delegates each request to <code>AsyncDownloader</code>. <span class="ref">download_mgr.cpp:111-126</span></td></tr>
+      <tr><td><code>StorageTask</code>, <code>HttpTask</code></td><td>5 / 4</td><td>8192 / 8192</td><td>stream buffer</td><td>Spawned per download; HTTP reads 2 KB chunks, storage writes to FATFS. <span class="ref">data_downloader.cpp:199-258</span></td></tr>
+      <tr><td>esp-mqtt, event loop, lwIP, BTDM</td><td>IDF-managed</td><td>—</td><td>events</td><td>Network stack; BTDM is freed after provisioning in the BLE build. <span class="ref">provisioning.cpp:481-504</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="layers">
+  <h2 class="sec"><span class="num">03</span>Layered architecture</h2>
+  <p class="lead">The design is a conventional embedded stack: hardware drivers are isolated in <code>components/</code>, capabilities are isolated in <code>main/*_ctrl</code> modules, and three tiny shared services (<code>app::sdcard()</code>, <code>app::mqtt()</code>, on-connect callbacks) keep controllers from reaching into each other's globals.</p>
+
+  <svg viewBox="0 0 900 500" role="img" aria-label="Layered architecture diagram">
+    <defs>
+      <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5ec8c8"/></marker>
+    </defs>
+    <g fill="none" stroke="#5ec8c8" stroke-width="1.5" opacity=".55">
+      <path d="M450 92 V122" marker-end="url(#ar)"/>
+      <path d="M450 200 V230" marker-end="url(#ar)"/>
+      <path d="M450 308 V338" marker-end="url(#ar)"/>
+      <path d="M450 416 V442" marker-end="url(#ar)"/>
+    </g>
+    <g font-size="12" text-anchor="middle">
+      <rect x="130" y="18" width="640" height="74" rx="10" fill="#202a36" stroke="#5ec8c8"/>
+      <text x="450" y="42" fill="#5ec8c8" font-size="14" font-weight="bold">EXTERNAL / CONTROL</text>
+      <text x="450" y="66" fill="#dce4ee">Phone: MQTTX dashboard + Espressif Provisioning app · HTTP asset host · NTP pool · Git-hosted OTA binary</text>
+
+      <rect x="130" y="124" width="640" height="76" rx="10" fill="#202a36" stroke="#9d8df1"/>
+      <text x="450" y="148" fill="#9d8df1" font-size="14" font-weight="bold">APPLICATION CONTROLLERS — main/*_ctrl</text>
+      <text x="450" y="172" fill="#dce4ee">led · display · audio · sensor · time · ota · status · provisioning · download_mgr</text>
+      <text x="450" y="190" fill="#93a4b8">MQTT command handlers + retained-state publishers + on-connect hooks</text>
+
+      <rect x="130" y="232" width="640" height="76" rx="10" fill="#202a36" stroke="#f0b46a"/>
+      <text x="450" y="256" fill="#f0b46a" font-size="14" font-weight="bold">SHARED SERVICES — main/app_common.*, identity.*, mqtt_io.*</text>
+      <text x="450" y="280" fill="#dce4ee">topic registry · MQTT client handle + publish · SD handle · connect callbacks · download queue</text>
+      <text x="450" y="298" fill="#93a4b8">config_store (JSON on SD) · mqtt_logger (JSON logs on evt/log)</text>
+
+      <rect x="130" y="340" width="640" height="76" rx="10" fill="#202a36" stroke="#71c98a"/>
+      <text x="450" y="364" fill="#71c98a" font-size="14" font-weight="bold">BSP / DRIVER COMPONENTS — components/</text>
+      <text x="450" y="388" fill="#dce4ee">epaper_driver_bsp · led_strip (RMT) · codec_board + audio_bsp (I2S) · i2c_bsp</text>
+      <text x="450" y="406" fill="#93a4b8">sdcard_manager (SDMMC + FATFS) · shtc3_bsp · pcf85063_bsp · user_app (LVGL UI)</text>
+
+      <rect x="130" y="444" width="640" height="46" rx="10" fill="#202a36" stroke="#93a4b8"/>
+      <text x="450" y="473" fill="#dce4ee">ESP-IDF v5.4.1 · FreeRTOS · esp-mqtt v5 · esp_http_client · SPI · I2C · I2S · RMT · SDMMC · NVS</text>
+    </g>
+  </svg>
+
+  <h3>Design rules visible in the code</h3>
+  <ul>
+    <li><strong>Controllers own their state.</strong> Each <code>*_ctrl</code> keeps a private state struct (often behind a <code>std::mutex</code>) and exposes getters used by <code>status_ctrl</code> for snapshots. <span class="ref">display_ctrl.cpp:31-39</span></li>
+    <li><strong>Registrations happen at init, not at connect.</strong> <code>mqtt_register_cmd()</code>, <code>download::set_target_handler()</code>, and <code>app::register_on_connect()</code> build dispatch tables in <code>app_main</code>. The MQTT layer stays generic. <span class="ref">app_common.hpp:34-39</span></li>
+    <li><strong>Heavy work is deferred.</strong> MQTT callbacks parse JSON and notify tasks; SNTP callbacks only mark time and signal a task; downloads stream through a queue. Callback context stays short.</li>
+    <li><strong>Republish on connect is the state-sync mechanism.</strong> Retained topics plus on-connect hooks make a device that reboots or reconnects converge with dashboards that subscribed earlier. <span class="ref">mqtt_io.cpp:54-57</span></li>
+  </ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="mqtt">
+  <h2 class="sec"><span class="num">04</span>MQTT as the system bus</h2>
+  <p class="lead">MQTT is not just telemetry here — it is the only remote control channel. Everything from "show this image" to "change log level" is a JSON message on a per-device topic.</p>
+
+  <h3>Topic tree</h3>
+  <pre><span class="c"># identity.cpp builds all of these from the 12-char MAC-derived device ID</span>
+thelink/{device_id}/cmd/log          <span class="c">→ set/get log level</span>
+thelink/{device_id}/cmd/display      <span class="c">→ download + render image</span>
+thelink/{device_id}/cmd/rgb          <span class="c">→ LED pattern / color / pixels / timer</span>
+thelink/{device_id}/cmd/audio        <span class="c">→ play or download + play</span>
+thelink/{device_id}/cmd/notification <span class="c">→ shortcut: pattern name</span>
+thelink/{device_id}/cmd/ota          <span class="c">→ download + validate + reboot</span>
+thelink/{device_id}/cmd/timezone     <span class="c">→ POSIX TZ string, persisted</span>
+thelink/{device_id}/cmd/status       <span class="c">→ bare query (empty JSON is fine)</span>
+
+thelink/{device_id}/evt/led          <span class="c">→ full LED state (retained)</span>
+thelink/{device_id}/evt/ota          <span class="c">→ started/downloaded/rebooting/failed</span>
+thelink/{device_id}/evt/sensor       <span class="c">→ temp/humidity/age (retained, QoS 1)</span>
+thelink/{device_id}/evt/status       <span class="c">→ full snapshot (not retained)</span>
+thelink/{device_id}/evt/log          <span class="c">→ mqtt_logger JSON log records</span></pre>
+  <p><span class="ref">identity.cpp:25-72</span>, <span class="ref">mqtt_logger.cpp:218-223</span></p>
+
+  <div class="table-wrap"><table>
+    <thead><tr><th>Aspect</th><th>Current choice</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td>Protocol version</td><td>MQTT v5 explicitly set <span class="ref">mqtt_io.cpp:120-122</span></td><td>Available for richer reason codes / properties; code currently uses basic publish/subscribe semantics.</td></tr>
+      <tr><td>Subscriptions</td><td>Every registered command topic, QoS 1, on each connect <span class="ref">mqtt_io.cpp:44-49</span></td><td>No wildcards; adding a command requires a new registration + topic string + rebuild.</td></tr>
+      <tr><td>Dispatch</td><td><code>std::map&lt;string, function&lt;void(string)&gt;&gt;</code>, exact topic match <span class="ref">mqtt_io.cpp:18-23,71-100</span></td><td>Simple O(log n) routing; unknown topics log a warning. Payload is malloc'd, NUL-terminated, freed after handling.</td></tr>
+      <tr><td>Hardware identity</td><td>eFuse base MAC → uppercase hex <span class="ref">identity.cpp:27-32</span></td><td>Stable per unit, no provisioning of an ID; but permission/ACL cannot be derived from a secret.</td></tr>
+      <tr><td>Session state</td><td>Retained LED/sensor state; on-connect republish of status, LED, OTA outcome</td><td>Late subscribers get current state without polling; stale retained values persist if the device disappears.</td></tr>
+      <tr><td>Transport security</td><td>Broker URI is build-time (<code>mqtt</code>, <code>mqtts</code>, <code>ws</code>, <code>wss</code>); TLS is optional by configuration</td><td>Default public broker is plaintext; credentials, if any, are compiled in.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="lifecycles">Command lifecycles (the important mental model)</h3>
+  <p><strong>Image display</strong> — the richest path, touching MQTT, the queue, HTTP, FATFS, PSRAM, LVGL, and config persistence:</p>
+  <div class="flow">
+    <span class="box hi">cmd/display JSON</span><span class="arrow">→</span>
+    <span class="box">parse; enqueue download if URL starts with 'h'</span><span class="arrow">→</span>
+    <span class="box">mark state.active + /sdcard/&lt;filename&gt;</span><span class="arrow">→</span>
+    <span class="box">DlOrchestrator → AsyncDownloader</span><span class="arrow">→</span>
+    <span class="box">HTTP task → stream buffer → Storage task</span><span class="arrow">→</span>
+    <span class="box">callback: config_store_save() + task notify</span><span class="arrow">→</span>
+    <span class="box hi">display task: I8 → RGB565 → LVGL → e-paper</span>
+  </div>
+  <p>Only after the canvas is pushed does <code>rendered_path</code> advance, so <code>evt/status.image</code> never claims an image that failed to render. <span class="ref">display_ctrl.cpp:132-138</span></p>
+
+  <p><strong>LED</strong> — command → state struct → animation task → retained <code>evt/led</code>. Fields include <code>enable</code>, <code>pattern</code>, <code>color</code> (hex / HSV / RGB), <code>brightness</code>, <code>speed</code>, <code>duration</code> (seconds, clamped 1–3600), <code>pixels</code> (per-LED overrides), <code>persist</code>. Provisioning pulses temporarily override MQTT control; auto-off republishes the updated retained state. <span class="ref">led_ctrl.cpp:290-426,441-476</span></p>
+
+  <p><strong>Audio</strong> — empty <code>download</code> means "play existing SD file"; a URL starting with <code>h</code> enqueues a download first. The special filename <code>boot</code> plays a PCM blob linked into the binary. Playback is 16 kHz stereo 16-bit through ES8311/I2S. <span class="ref">audio_ctrl.cpp:70-88,125-188</span></p>
+
+  <p><strong>OTA</strong> — download <code>update.bin</code> → validate size against <code>ota_0</code> and image magic <code>0xE9</code> → show update screen for 4 s → set boot partition to factory app → write <code>UPDATE_REQUESTED</code> to NVS → publish <code>rebooting</code> → reboot into <code>esp32_factory_app</code>, which performs the flash and rollback verification. <span class="ref">ota_ctrl.cpp:174-257</span></p>
+
+  <p><strong>Status/timezone</strong> — <code>cmd/status</code> ignores its payload and publishes a non-retained snapshot aggregating version, pattern, rendered image, sensor cache, UTC/local time with source, running partition, uptime, heap, SD space, and build timestamp. <code>cmd/timezone</code> accepts POSIX strings only (IANA names with <code>/</code> are rejected), persists to SD, and logs the applied offset. <span class="ref">status_ctrl.cpp:26-136</span>, <span class="ref">time_ctrl.cpp:584-630</span></p>
+
+  <div class="tip"><strong>Why POSIX timezone?</strong>The C library in the firmware has no IANA tz database. POSIX offsets are sign-inverted (<code>IST-5:30</code> means UTC+05:30), fixed-offset only, and there is no automatic DST — the README documents this explicitly for users. <span class="ref">Readme.md:425-477</span></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="download">
+  <h2 class="sec"><span class="num">05</span>Download pipeline</h2>
+  <p>One queue, one orchestrator, one <code>AsyncDownloader</code> instance, and per-request task pairs. This is the clearest example of both the firmware's decoupling strategy and its current sharp edges.</p>
+  <svg viewBox="0 0 900 260" role="img" aria-label="Download pipeline">
+    <g font-size="12" text-anchor="middle">
+      <rect x="20" y="30" width="160" height="60" rx="8" fill="#202a36" stroke="#9d8df1"/><text x="100" y="55" fill="#9d8df1">MQTT handlers</text><text x="100" y="74" fill="#dce4ee">display / audio / ota</text>
+      <rect x="230" y="30" width="160" height="60" rx="8" fill="#202a36" stroke="#f0b46a"/><text x="310" y="55" fill="#f0b46a">Queue (depth 5)</text><text x="310" y="74" fill="#dce4ee">url, name, target</text>
+      <rect x="440" y="30" width="180" height="60" rx="8" fill="#202a36" stroke="#5ec8c8"/><text x="530" y="55" fill="#5ec8c8">DlOrchestrator</text><text x="530" y="74" fill="#dce4ee">priority 3, 4096 B</text>
+      <rect x="670" y="30" width="200" height="60" rx="8" fill="#202a36" stroke="#71c98a"/><text x="770" y="55" fill="#71c98a">AsyncDownloader</text><text x="770" y="74" fill="#dce4ee">one instance, stateful</text>
+
+      <rect x="500" y="145" width="160" height="55" rx="8" fill="#202a36" stroke="#71c98a"/><text x="580" y="168" fill="#71c98a">HttpTask (prio 4)</text><text x="580" y="186" fill="#dce4ee">2 KB reads</text>
+      <rect x="710" y="145" width="160" height="55" rx="8" fill="#202a36" stroke="#71c98a"/><text x="790" y="168" fill="#71c98a">StorageTask (prio 5)</text><text x="790" y="186" fill="#dce4ee">fwrite to FATFS</text>
+      <rect x="575" y="218" width="240" height="34" rx="8" fill="#202a36" stroke="#93a4b8"/><text x="695" y="240" fill="#dce4ee">8 KB stream buffer, trigger 1 KB</text>
+    </g>
+    <g fill="none" stroke="#5ec8c8" stroke-width="1.5" opacity=".6">
+      <path d="M180 60 H228"/><path d="M390 60 H438"/><path d="M620 60 H668"/>
+      <path d="M770 90 V143"/><path d="M660 172 H708"/>
+      <path d="M695 145 V123 H580 V200"/><path d="M870 172 H880 V235 H816"/>
+    </g>
+  </svg>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Property</th><th>Implementation</th></tr></thead>
+    <tbody>
+      <tr><td>Fast path</td><td>If the target file already exists, it is treated as success immediately and the target callback fires — no HTTP. <span class="ref">download_mgr.cpp:86-92</span></td></tr>
+      <tr><td>HTTP validation</td><td>Status must be 200; <code>Content-Length</code> is checked against bytes received; read chunk 2048 B; 10 s timeout. <span class="ref">data_downloader.cpp:71-197</span></td></tr>
+      <tr><td>Backpressure</td><td>HTTP task blocks on <code>xStreamBufferSend</code> with a 5 s timeout; storage task polls with 100 ms timeout so it can observe abort flags. <span class="ref">data_downloader.cpp:36-56,162-174</span></td></tr>
+      <tr><td>Targets</td><td>Enum <code>DISPLAY</code>, <code>AUDIO</code>, <code>FIRMWARE</code>; callbacks registered at init route the completed path to the right controller. <span class="ref">app_common.hpp:16-20</span></td></tr>
+      <tr><td>TLS</td><td>No CA bundle configured in the downloader; comments explicitly defer this to production. <span class="ref">data_downloader.cpp:81-83</span></td></tr>
+    </tbody>
+  </table></div>
+  <div class="danger"><strong>Known defect (tracked in todo.md)</strong><code>fopen(..., "wb")</code> creates the destination file before the HTTP request succeeds. On failure the partial/empty file remains, and the "file exists = success" shortcut then masks all retries. The intended fix is write to <code>&lt;name&gt;.part</code>, <code>rename()</code> on success, <code>remove()</code> on failure — <code>sdcard_manager</code> already exposes <code>renameFile()</code>. <span class="ref">todo.md:3-7</span>, <span class="ref">data_downloader.cpp:21-32</span>, <span class="ref">sdcard_manager.cpp:273-293</span></div>
+  <div class="warn"><strong>Concurrency caveat</strong><code>startDownload()</code> refuses a second concurrent download, but the orchestrator doesn't wait for completion — a second queue item arriving mid-download is simply dropped with an error log. The code comments acknowledge the missing one-at-a-time guard. <span class="ref">download_mgr.cpp:104-106</span>, <span class="ref">data_downloader.cpp:224-228</span></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="subsystems">
+  <h2 class="sec"><span class="num">06</span>Subsystem deep dives</h2>
+  <p class="lead">Each capability follows the same shape: an init that registers handlers, a private state object, a task or event-driven loop, and a publisher that feeds <code>evt/*</code> and <code>evt/status</code>.</p>
+
+  <h3 id="display">6.1 Display: LVGL over a 1-bit e-paper panel</h3>
+  <ul>
+    <li><strong>Asset format.</strong> <code>png_to_epaper.py</code> emits a 41,036-byte file: 12-byte LVGL header + 1024-byte BGRA palette + 40,000 one-byte indices. Options: threshold, invert, preview. <span class="ref">scripts/png_to_epaper.py:27-48,65-90</span></li>
+    <li><strong>Canvas.</strong> A persistent 80,000-byte RGB565 buffer lives in PSRAM, wrapped in a static <code>lv_image_dsc_t</code> (200×200, stride 400). A 40 KB PSRAM scratchpad holds indices during conversion. <span class="ref">display_ctrl.cpp:42-60,93-115</span></li>
+    <li><strong>Flush.</strong> LVGL full refresh calls <code>EPD_Init()</code>/<code>EPD_Display()</code>; partial refresh uses <code>EPD_Init_Partial()</code>/<code>EPD_DisplayPart()</code>. SPI runs at 40 MHz although a nearby comment says 10 MHz; the driver polls the busy pin. <span class="ref">ui_port.cpp:93-157</span>, <span class="ref">epaper_driver_bsp.cpp:96-127</span></li>
+    <li><strong>Pins.</strong> SPI2: DC 10, CS 11, SCK 12, MOSI 13, RST 9, BUSY 8, power 6. <span class="ref">user_config.h:4-21</span></li>
+    <li><strong>Shortcut.</strong> <code>handle_command()</code> enqueues a download only when the URL's first character is <code>h</code>, and marks <code>data_path</code> active immediately regardless — so a non-URL string can activate a nonexistent path. <span class="ref">display_ctrl.cpp:186-198</span></li>
+    <li><strong>Known limitation.</strong> Partial refresh writes a fixed 5000-byte window rather than a computed dirty rectangle. <span class="ref">epaper_driver_bsp.cpp:330-335</span></li>
+  </ul>
+
+  <h3 id="led">6.2 LED ring: RMT/WS2812 with a pattern engine</h3>
+  <ul>
+    <li>16 pixels on GPIO 2; <code>led_strip_encoder</code> drives the RMT peripheral; <code>setRgbAt()</code> stores GRB order as required by WS2812. <span class="ref">components/led_strip/led_strip_encoder.c:74-112</span>, <span class="ref">rgb_led_strip.h:329-335</span></li>
+    <li>Brightness is applied only at flush time so repeated updates do not compound dimming. <span class="ref">rgb_led_strip.h:134-152</span></li>
+    <li>Patterns: <code>off</code>, <code>solid_color</code>, <code>rainbow_cycle</code>, <code>theater_chase</code>, <code>color_wipe</code>, <code>scanner</code>, <code>fade</code>. <span class="ref">rgb_led_strip.h:342-382</span></li>
+    <li>Provisioning state is a separate atomic override with three pulse rates; control returns to MQTT on connect. <span class="ref">led_ctrl.cpp:441-457</span>, <span class="ref">led_ctrl.cpp:547-559</span></li>
+  </ul>
+
+  <h3 id="audio">6.3 Audio &amp; shared I2C</h3>
+  <ul>
+    <li>ES8311 codec + I2S: BCLK 15, WS 38, DOUT 45, DIN 16, MCLK 14, PA enable GPIO 46; 16 kHz, stereo, 16-bit, standard mode. <span class="ref">components/codec_board/board_cfg.txt:5-8</span>, <span class="ref">codec_init.c:130-288</span></li>
+    <li><code>i2c_bsp</code> installs or adopts a single I2C0 bus (SDA 47 / SCL 48) with internal pull-ups; the boot order deliberately claims it from <code>app_main</code> before sensor/audio/time tasks exist. <span class="ref">codec_init.c:54-102</span>, <span class="ref">i2c_bsp.c:35-82</span>, <span class="ref">app_main.cpp:176-185</span></li>
+    <li>The I2C scan is diagnostic only: it silences bus logs, distinguishes NACK from a stuck bus, and can miss devices when another task owns the bus; per-device attach lines are the reliable evidence. <span class="ref">i2c_bsp.c:108-201</span>, <span class="ref">Readme.md:675-681</span></li>
+    <li>Microphone hardware exists but is unused in shipped firmware; <code>feature_wake.md</code> designs an always-on WakeNet9 detector and explicitly calls out that playback and capture share one codec and one I2S, requiring a mutex-guarded <code>audio_session_t</code> and pausing listening during playback. <span class="ref">feature_wake.md:19-37,99-106,157-187</span></li>
+  </ul>
+
+  <h3 id="sensing">6.4 Sensing &amp; time</h3>
+  <div class="grid">
+    <div class="card"><span class="k">SHTC3 · 0x70</span><h4>Temperature / humidity</h4><p>CRC-8 (poly 0x31), wake → measure → read → sleep, range-validated. Five-minute cycle, 2 s boot settle to avoid racing the codec on I2C, 3 attempts with 200 ms retry. Failed reads keep the last good value; <code>evt/sensor</code> is retained QoS 1 and republished on reconnect. <span class="ref">shtc3_bsp.c:27-41,166-232</span>, <span class="ref">sensor_ctrl.cpp:25-43,152-183,263-284</span></p></div>
+    <div class="card"><span class="k">PCF85063 · 0x51</span><h4>RTC</h4><p>BCD validation and an OS flag mark the calendar untrustworthy; writes hold the divider reset while a 7-byte UTC block is written. RTC stores UTC only, and is powered from the board's 3v3 rail — a power cut resets it, so <code>source: none</code> is expected until SNTP lands. <span class="ref">pcf85063_bsp.c:15-33,148-188,217-294</span></p></div>
+    <div class="card"><span class="k">SNTP</span><h4>wall clock</h4><p><code>pool.ntp.org</code>, 120 s first-wait, hourly recheck. Callback only records source/time and signals a task; I2C write is deferred. A custom UTC conversion avoids local-timezone contamination. Plausible-year floor of 2024 compensates for the RTC's missing century bit. <span class="ref">time_ctrl.cpp:36-52,105-129,234-303,348-419</span></p></div>
+    <div class="card"><span class="k">STATUS</span><h4>one aggregate snapshot</h4><p><code>evt/status</code> folds version, LED pattern, rendered image path, sensor cache, full time object, running partition, uptime, heap high-water, SD volume space, and build info into one JSON object — deliberately a cache read, never a blocking I2C read. <span class="ref">status_ctrl.cpp:26-122</span></p></div>
+  </div>
+  <p>The <code>time</code> object is explicit about provenance: <code>source</code> is <code>sntp</code> / <code>rtc</code> / <code>none</code>, <code>synced</code> is true only for SNTP, and <code>local</code>/<code>tz</code> stay <code>null</code> until a timezone is declared rather than silently assuming UTC. <span class="ref">Readme.md:620-650</span></p>
+
+  <h3 id="ota">6.5 OTA: external factory app as the updater</h3>
+  <p>The main application never writes its own flash. It downloads and validates the image, then hands control to a separate <code>esp32_factory_app</code> resident in the factory partition. Both projects share the same partition offsets. NVS namespace <code>ota</code> is the hand-off channel.</p>
+  <div class="flow">
+    <span class="box">cmd/ota</span><span class="arrow">→</span>
+    <span class="box">download update.bin</span><span class="arrow">→</span>
+    <span class="box">size ≤ ota_0, magic 0xE9</span><span class="arrow">→</span>
+    <span class="box">screen + 4 s delay</span><span class="arrow">→</span>
+    <span class="box">boot partition = factory</span><span class="arrow">→</span>
+    <span class="box">NVS UPDATE_REQUESTED</span><span class="arrow">→</span>
+    <span class="box hi">reboot → factory app flashes → rollback verify on first boot</span>
+  </div>
+  <p>State machine: none → requested → in-progress → done/failed/restored. Deferred events are published on MQTT connect so an update outcome is not lost across reboot. Boot cleanup ignores OTA state in dev layouts that lack otadata, marks the first OTA boot valid, cancels rollback, and clears stale intents. <span class="ref">ota_ctrl.cpp:26-49,99-168,310-346</span></p>
+  <div class="warn"><strong>Scale implication</strong>There is no cryptographic signature check — only size and magic byte. A successful HTTP GET from any URL in <code>cmd/ota</code> is enough to replace firmware. <span class="ref">ota_ctrl.cpp:183-215,260-298</span></div>
+
+  <h3 id="provisioning">6.6 Provisioning</h3>
+  <ul>
+    <li>BLE is the default transport (SoftAP is configurable); Security v2 "dev mode" is the default, with hardcoded username <code>wifiprov</code> / password <code>abcd1234</code> and a fixed salt/verifier. Production callbacks are present but log "Not implemented!". <span class="ref">main/Kconfig.projbuild:59-110</span>, <span class="ref">provisioning.cpp:53-116</span></li>
+    <li>QR payload includes version, service name, username, PoP, and transport; rendered as a 200×200 RGB565 PSRAM image and pushed as an LVGL object, then deleted and freed once Wi-Fi connects. <span class="ref">provisioning.cpp:176-243,245-276,678-697</span></li>
+    <li>A custom 128-bit BLE service UUID and a <code>custom-data</code> endpoint returning plain <code>"SUCCESS"</code> exist for the companion app. <span class="ref">provisioning.cpp:151-174,600-651</span></li>
+    <li>After IP: BTDM is released for BLE builds, download manager and MQTT start, and LED control is handed back to MQTT. <span class="ref">provisioning.cpp:466-504,699-701</span></li>
+  </ul>
+
+  <h3 id="server">6.7 Server prototype (separate from the firmware path)</h3>
+  <p><code>Server/auth.py</code> is a Flask app backed by MongoDB (<code>iot_db.messages</code>) and local Redis for 3600 s sessions. It implements a 32-byte hex challenge, AES-CBC (PKCS7 + random IV) challenge encryption using a SHA-256 of a pre-shared secret, session tokens, a device polling loop (<code>GET /messages?last_id=…</code>, max 10 unacked), ack, and delete-only-if-acked. A test client exercises the entire flow. <span class="ref">Server/auth.py:13-98,112-220,262-284</span>, <span class="ref">Server/test_client.py:7-103</span></p>
+  <div class="danger"><strong>Prototype boundaries</strong>Only one device (<code>esp32_001</code>) is in the secret DB; <code>/auth/verify</code> has a hardcoded bypass string; <code>/send/&lt;device_id&gt;</code> has a comment saying "add your user auth" but no auth; CORS is <code>*</code>; the app runs with <code>debug=True</code> on <code>0.0.0.0:8000</code>. The firmware currently talks MQTT, not these HTTP endpoints. <span class="ref">Server/auth.py:60-63,139-141,222-251,253-260,286-290</span></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="state">
+  <h2 class="sec"><span class="num">07</span>State &amp; persistence map</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Store</th><th>Contents</th><th>Writer / reader</th><th>Durability semantics</th></tr></thead>
+    <tbody>
+      <tr><td>NVS <code>ota</code></td><td>Update state (requested / in-progress / done / failed / restored)</td><td><code>ota_ctrl</code> ↔ external factory app</td><td>Survives reboot; intentionally shared across two separate firmwares. <span class="ref">ota_ctrl.cpp:26-49</span></td></tr>
+      <tr><td>NVS default</td><td>Wi-Fi credentials from Espressif Provisioning</td><td>Provisioning manager; erased by GPIO 3 at boot</td><td>Survives reboot, wiped on factory reset. <span class="ref">app_main.cpp:85-95</span></td></tr>
+      <tr><td><code>/sdcard/config.json</code></td><td><code>display</code> path, <code>led</code> object, <code>time</code> timezone</td><td><code>config_store_save()</code> on download completion / LED persist / timezone command; loaded at boot</td><td>Whole-file rewrite, no atomic rename, no schema version. Legacy string LED format still accepted. <span class="ref">config_store.cpp:15-121</span></td></tr>
+      <tr><td><code>/sdcard/*.bin</code>, audio files</td><td>200×200 LVGL I8 images, WAV/PCM assets</td><td>Download manager writes; display/audio read</td><td>Existence is treated as validity — see <a href="#download">§5 defect</a>.</td></tr>
+      <tr><td>Build-time <code>sdkconfig*</code></td><td>Broker URI, credentials, timezone default, provisioning security mode</td><td><code>build.py</code> / <code>mqtt_secrets.py</code></td><td>Immutable per image; secrets embedded in binary. <span class="ref">scripts/mqtt_secrets.py:157-181</span></td></tr>
+      <tr><td>In-RAM state</td><td>LED struct, display struct, sensor cache, time state, OTA state, MQTT handle</td><td>Controllers; read by <code>status_ctrl</code></td><td>Lost on reboot; reconciled by retained MQTT topics and on-connect republish.</td></tr>
+      <tr><td>Broker retained topics</td><td>Latest LED state, latest sensor reading</td><td>Device publishes; broker stores</td><td>External to device; stale if device goes away permanently.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><strong>Persistence split rationale</strong>Credentials go to NVS (Espressif manager requires it), user-facing state goes to a human-readable JSON on SD, and firmware-update coordination goes to a dedicated NVS namespace shared with a different ELF. This is pragmatic, but there is no migration framework and no CRC/version on the JSON.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="concurrency">
+  <h2 class="sec"><span class="num">08</span>Concurrency &amp; synchronization</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Mechanism</th><th>Where</th><th>What it protects</th></tr></thead>
+    <tbody>
+      <tr><td><code>std::mutex</code></td><td>Display state struct; LED state; UI lock wrapper</td><td>Fields shared between MQTT callback context, download callback, and render/animation tasks.</td></tr>
+      <tr><td><code>std::atomic</code></td><td>Provisioning LED state</td><td>Single enumerator written from event handlers, read by the LED task. <span class="ref">provisioning.cpp:42-50</span></td></tr>
+      <tr><td>FreeRTOS queue (depth 5)</td><td><code>download_mgr.cpp</code></td><td>Decouples MQTT handlers from HTTP/FATFS work; non-blocking send (<code>xQueueSend(..., 0)</code>) drops on backpressure. <span class="ref">download_mgr.cpp:111-142</span></td></tr>
+      <tr><td>Task notifications</td><td>Display task; time task</td><td>Lightweight wake-up instead of semaphores.</td></tr>
+      <tr><td>Stream buffer (8 KB / 1 KB trigger)</td><td><code>AsyncDownloader</code></td><td>HTTP → storage handoff with backpressure and abort flags.</td></tr>
+      <tr><td>Event group</td><td>Provisioning</td><td>Wi-Fi connected bit gate.</td></tr>
+      <tr><td>Startup serialization</td><td><code>app_main</code></td><td>I2C bus "first caller wins" and UI object creation order are protected by doing them on one task before spawning others.</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Callback discipline:</strong> MQTT data events allocate/copy/free the payload; SNTP callbacks never touch I2C; download completion callbacks only update state, save config, and notify. This keeps higher-priority UI and network tasks from being blocked by slow peripherals.</p>
+  <div class="warn"><strong>Fragility</strong>Most synchronization correctness relies on initialization order encoded in <code>app_main</code> comments rather than enforced by types or a startup framework. There is no watchdog-supervised health monitor, no task failure recovery, and several <code>assert()</code>/<code>ESP_ERROR_CHECK()</code> calls can abort the device on transient resource exhaustion (e.g., the display canvas allocation). <span class="ref">display_ctrl.cpp:44-48</span></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="security">
+  <h2 class="sec"><span class="num">09</span>Security posture</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Boundary</th><th>Now</th><th>Gap</th></tr></thead>
+    <tbody>
+      <tr><td>Wi-Fi join</td><td>Provisioning Security v2 with SRP-like salt/verifier</td><td>Dev-mode credentials are shared by every device; production mode not implemented. <span class="ref">provisioning.cpp:53-116</span></td></tr>
+      <tr><td>MQTT transport</td><td>URI configurable; <code>mqtts</code>/<code>wss</code> supported by esp-mqtt</td><td>Default is a public plaintext broker. No per-device credentials or ACLs; anyone who knows the MAC-derived ID can publish commands. <span class="ref">Readme.md:13,86-119</span></td></tr>
+      <tr><td>MQTT payloads</td><td>JSON parsed with cJSON</td><td>No schema validation beyond a few field checks; URLs are accepted from arbitrary publishers and fetched directly.</td></tr>
+      <tr><td>Asset download</td><td>HTTP status/size checks</td><td>No certificate bundle, no host allowlist, no content hash. <span class="ref">data_downloader.cpp:79-84</span></td></tr>
+      <tr><td>OTA</td><td>Size + <code>0xE9</code> magic + partition bounds</td><td>No signature verification — a forged image can be flashed. <span class="ref">ota_ctrl.cpp:183-215</span></td></tr>
+      <tr><td>Server prototype</td><td>AES challenge/response, Redis sessions</td><td>Test bypass, no user auth on <code>/send</code>, wildcard CORS, Flask debug, single hardcoded device secret. <span class="ref">Server/auth.py:139-141,222-260,286-290</span></td></tr>
+      <tr><td>Build secrets</td><td>Gitignored <code>sdkconfig.secrets</code>, chmod 0600 off Windows</td><td>Compiled into firmware and generated headers, so physical/flash read access reveals them. <span class="ref">scripts/mqtt_secrets.py:28-32</span></td></tr>
+    </tbody>
+  </table></div>
+  <div class="tip"><strong>Reading this fairly</strong>These are acceptable choices for a single hobby device on a bench. They become blocking issues the moment the device is deployed on someone else's network or fleet-managed remotely — which is exactly what the scaling roadmap addresses.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="compromises">
+  <h2 class="sec"><span class="num">10</span>Compromises made today</h2>
+  <p class="lead">None of these are accidental oversights in most cases — they are trade-offs that reduced complexity, RAM use, or time-to-ship. They are listed with their cost so future changes can be evaluated rather than discovered the hard way.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Compromise</th><th>Why it was made</th><th>Cost / failure mode</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>MAC address as device ID</td><td>Zero configuration, globally unique enough, stable across flashes</td><td>Public identifier in topic names; no authentication value; users must read serial logs to find it</td><td><span class="ref">identity.cpp:27-32</span></td></tr>
+      <tr><td>2</td><td>Compile-time broker + credentials</td><td>Simple build flow, no runtime secret storage, works with anonymous public broker</td><td>Any image change requires a rebuild; secrets in binary; one broker per image</td><td><span class="ref">scripts/mqtt_secrets.py</span></td></tr>
+      <tr><td>3</td><td>Exact-match per-topic dispatch</td><td>No wildcard ambiguity, tiny map, easy to audit</td><td>Topic/command set is compile-time; no plugin or dynamic command discovery</td><td><span class="ref">mqtt_io.cpp:18-23,87-97</span></td></tr>
+      <tr><td>4</td><td>Whole-file config rewrite on SD</td><td>Human-readable, tiny, no database</td><td>No atomic write, no schema version, no CRC; power loss during save can corrupt config</td><td><span class="ref">config_store.cpp:15-57</span></td></tr>
+      <tr><td>5</td><td>Existence = validity for downloaded files</td><td>Avoids re-downloading large assets</td><td>Partial files from failed downloads permanently mask retries (tracked bug)</td><td><span class="ref">download_mgr.cpp:86-92</span>, <span class="ref">todo.md</span></td></tr>
+      <tr><td>6</td><td>One <code>AsyncDownloader</code>, no wait-for-idle</td><td>Less state, one stream buffer</td><td>Overlapping requests are dropped; no retry, no priority, no progress reporting</td><td><span class="ref">download_mgr.cpp:104-106</span></td></tr>
+      <tr><td>7</td><td>Non-blocking queue send, depth 5</td><td>MQTT callback never blocks on I/O</td><td>Commands silently dropped under burst load with only a log line</td><td><span class="ref">download_mgr.cpp:128-142</span></td></tr>
+      <tr><td>8</td><td>"Starts with h" URL heuristic</td><td>Avoids a URL parser</td><td>Malformed values can activate a nonexistent image path; no scheme/host validation</td><td><span class="ref">display_ctrl.cpp:186-198</span></td></tr>
+      <tr><td>9</td><td>Fixed 5000-byte partial e-paper refresh</td><td>Avoids dirty-rectangle bookkeeping</td><td>Wasted SPI traffic; constrains future UI layouts</td><td><span class="ref">epaper_driver_bsp.cpp:330-335</span></td></tr>
+      <tr><td>10</td><td>LVGL canvas in PSRAM, static descriptor</td><td>Internal RAM is scarce; avoids per-frame allocation</td><td>Hard dependency on PSRAM; <code>assert()</code> on allocation failure instead of graceful degradation</td><td><span class="ref">display_ctrl.cpp:44-60</span></td></tr>
+      <tr><td>11</td><td>Sensor reads cached, not live</td><td><code>cmd/status</code> must never block on I2C</td><td>Status can report a stale reading; mitigated with <code>age_ms</code></td><td><span class="ref">status_ctrl.cpp:26-122</span></td></tr>
+      <tr><td>12</td><td>5-minute sensor cadence</td><td>Power and bus contention budget</td><td>Not suitable for real-time environmental monitoring</td><td><span class="ref">sensor_ctrl.cpp:25-43</span></td></tr>
+      <tr><td>13</td><td>POSIX fixed-offset timezone</td><td>No tz database in the C library</td><td>No IANA names, no automatic DST; sign inversion confuses users</td><td><span class="ref">time_ctrl.cpp:195-232</span></td></tr>
+      <tr><td>14</td><td>RTC without backup cell</td><td>Uses board 3v3 rail; no extra hardware</td><td>Power cut resets clock; <code>source: none</code> until SNTP succeeds</td><td><span class="ref">time_ctrl.cpp:305-344</span></td></tr>
+      <tr><td>15</td><td>Dev-mode provisioning credentials</td><td>Matches Espressif example app expectations</td><td>Every unit shares the same PoP; prod path unimplemented</td><td><span class="ref">provisioning.cpp:53-116</span></td></tr>
+      <tr><td>16</td><td>OTA delegates flashing to a second project</td><td>Reuses a proven bootloader app; keeps rollback logic out of theLink</td><td>Two-repo dependency and exact partition-offset coupling; no image signature</td><td><span class="ref">ota_ctrl.cpp:26-32</span>, <span class="ref">partitions.csv</span></td></tr>
+      <tr><td>17</td><td>Plain HTTP downloads</td><td>Simple esp_http_client setup, local LAN server use case</td><td>No confidentiality/integrity; no CA bundle configured</td><td><span class="ref">data_downloader.cpp:79-84</span></td></tr>
+      <tr><td>18</td><td>Prototype server with bypass and no user auth</td><td>Experimentation, not production</td><td>Cannot be exposed as-is; not integrated with fleet firmware</td><td><span class="ref">Server/auth.py:139-141,222-251</span></td></tr>
+      <tr><td>19</td><td>Wake-word designed but not implemented</td><td>Codec/I2S sharing needs careful redesign</td><td>Microphone is present but idle; plan is a large separate work item</td><td><span class="ref">feature_wake.md:19-37</span></td></tr>
+      <tr><td>20</td><td>Startup order encoded in comments</td><td>Fastest way to coordinate first-caller-wins I2C and UI widget lifetime</td><td>A future refactor can silently break QR rendering, timezone restore, or I2C ownership</td><td><span class="ref">app_main.cpp:153-185</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="scaling">
+  <h2 class="sec"><span class="num">11</span>What to improve for scale</h2>
+  <p class="lead">"Scale" here means three different things: more <em>users per device</em>, more <em>devices per operator</em>, and more <em>capability per device</em>. The current architecture handles one device, one broker, one command at a time, and one trust domain. The roadmap below is ordered by risk reduction rather than feature novelty.</p>
+
+  <h3><span class="tag p0">P0</span> Correctness before growth</h3>
+  <ol>
+    <li><strong>Atomic downloads.</strong> Write to <code>.part</code>, <code>fsync</code>/close, <code>rename()</code> to final name; delete temp on any failure; validate content type and a SHA-256 supplied in the command. This removes the entire class of "cached garbage" bugs. <span class="ref">todo.md</span>, <span class="ref">sdcard_manager.cpp:273-293</span></li>
+    <li><strong>Serialize and acknowledge downloads.</strong> Add an in-flight flag + completion wait (or a dedicate-one-task-per-target model), block or nack the queue when full, and publish <code>evt/download</code> with success/failure/cause. No silent drops.</li>
+    <li><strong>Schema validation and bounded parsing.</strong> Replace scattered cJSON field checks with a small validator per command; cap payload size before <code>malloc</code>; reject unknown fields rather than ignoring them; validate URLs syntactically and enforce an allowlisted host for OTA/assets.</li>
+    <li><strong>Signed firmware.</strong> Verify an Ed25519 signature over the app image (plus version monotonicity) before setting the boot partition. Size + magic is not an integrity boundary. <span class="ref">ota_ctrl.cpp:183-215</span></li>
+    <li><strong>Config durability.</strong> Write <code>config.json</code> to a temp file and rename; add a schema version and CRC; keep a last-known-good copy so a corrupt write cannot brick user settings.</li>
+    <li><strong>Graceful resource failure.</strong> Replace <code>assert()</code> on PSRAM allocation with a logged fallback (smaller canvas / skip render), and bound task creation retries. <span class="ref">display_ctrl.cpp:44-48</span></li>
+  </ol>
+
+  <h3><span class="tag p1">P1</span> Fleet identity, tenancy, and auth</h3>
+  <ol>
+    <li><strong>Certificate-based identity.</strong> Per-device X.509 (or per-device MQTT username/password + broker ACL) provisioned at manufacturing, replacing compiled-in shared credentials. Topics should carry a tenant/owner scope, not just a MAC.</li>
+    <li><strong>Enforce MQTT ACLs.</strong> A device may subscribe only to its own <code>cmd/</code> topics; users may publish only to devices they own. Never rely on topic obscurity.</li>
+    <li><strong>Move TLS into the default path.</strong> <code>mqtts://</code> with a CA bundle, and HTTPS with <code>esp_crt_bundle_attach</code> for downloads. The hooks are already present as comments in the downloader. <span class="ref">data_downloader.cpp:81-83</span></li>
+    <li><strong>Production provisioning.</strong> Implement the per-device salt/verifier callbacks (currently "Not implemented!") from a manufacturing partition, and retire shared dev credentials. <span class="ref">provisioning.cpp:91-116</span></li>
+    <li><strong>Harden the server prototype before reusing it.</strong> Remove the verify bypass, add real user auth on <code>/send</code>, pin CORS origins, disable Flask debug, and move secrets to a vault. It is otherwise a reasonable queue design (acked + last_id pagination). <span class="ref">Server/auth.py:139-141,222-260</span></li>
+    <li><strong>Audit trail.</strong> Persist a bounded command/event log (device-side ring buffer + server-side collection) with command IDs — the LED state already has a <code>cmd_id</code> field that can be generalized.</li>
+  </ol>
+
+  <h3><span class="tag p2">P2</span> many devices / many senders</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Constraint today</th><th>Scale change</th><th>Why it matters</th></tr></thead>
+    <tbody>
+      <tr><td>Public broker, flat topic tree</td><td>Private broker/cluster, tenant-prefixed topics <code>&lt;tenant&gt;/&lt;device&gt;/…</code>, retained-message quotas</td><td>Isolation, rate limits, and no cross-tenant snooping.</td></tr>
+      <tr><td>No presence/health semantics</td><td>LWT (last-will testament) + heartbeat in <code>evt/status</code>, online/offline events</td><td>Dashboards can distinguish "off" from "disconnected"; retained state can be invalidated.</td></tr>
+      <tr><td>Fire-and-forget commands</td><td>Correlation IDs, ack/reject events, retry with backoff, idempotency keys</td><td>Makes delivery observable over lossy Wi-Fi and avoids duplicate images/sounds.</td></tr>
+      <tr><td>Fixed 8-topic command set</td><td>Versioned envelope <code>{type, id, ts, payload}</code> on one topic, with a handler registry keyed by type</td><td>New features without rebuilding topic strings; forward/backward compatibility.</td></tr>
+      <tr><td>Single HTTP asset host</td><td>Object storage + CDN, pre-signed URLs, content-addressed filenames (hash in name)</td><td>Global reach, caching, immutable assets, simple dedupe.</td></tr>
+      <tr><td>Per-device manual flashing</td><td>Fleet OTA with staged rollout/canary, per-device version reporting, rollback metrics</td><td>Safe updates across hundreds of units; the existing state machine is the foundation.</td></tr>
+      <tr><td>SD card as the only user store</td><td>Keep SD as cache, make server the source of truth; add eviction/LRU</td><td>Bounded storage use and recoverability after card replacement.</td></tr>
+      <tr><td>Single shared I2C bus claimed by boot order</td><td>A formal bus-manager service with locking + ownership API used by all drivers</td><td>Removes an order-dependent invariant from <code>app_main</code>.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3><span class="tag p3">P3</span> capability growth</h3>
+  <ul>
+    <li><strong>Wake word:</strong> implement the existing <code>feature_wake.md</code> design with a single mutex-guarded codec session, pausing detection during playback; keep model on SD and publish events + LED acknowledgement. <span class="ref">feature_wake.md:25-37,157-187</span></li>
+    <li><strong>Real local time:</strong> if the product needs DST/IANA zones, move timezone conversion to the server/dashboard or ship a tz database; the current POSIX design is deliberately minimal.</li>
+    <li><strong>E-paper dirty rectangles:</strong> compute a real dirty region from LVGL invalidation areas instead of a fixed 5000-byte window; reduces refresh time and wear. <span class="ref">epaper_driver_bsp.cpp:330-335</span></li>
+    <li><strong>Low-power mode:</strong> the board defines an ext-wake pin and a battery power pin, but the shipped firmware is always-on; add sleep/wake policies if battery operation becomes a goal. <span class="ref">user_config.h:18-27</span></li>
+    <li><strong>Observability:</strong> structured logs are already JSON over <code>evt/log</code>; add counters, download durations, heap trend, I2C error rates, and a per-device diagnostic endpoint/dashboard.</li>
+    <li><strong>Testability:</strong> factor JSON validation and state transitions into pure functions with host-side unit tests; add an integration harness that simulates MQTT + HTTP so boot-order regressions are caught automatically.</li>
+  </ul>
+
+  <div class="note"><strong>Architectural judgement</strong>The core abstractions are sound: capability controllers, a shared dispatch table, task-decoupled I/O, on-connect state reconciliation, and a clean split between application and BSP. Most scaling work is therefore about <em>hardening boundaries</em> (identity, integrity, atomicity, acknowledgements) rather than rewriting the firmware. The two areas that would benefit from genuine refactoring are the implicit startup-order contracts and the download/asset lifecycle.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="appendix">
+  <h2 class="sec"><span class="num">12</span>Study checklist &amp; source index</h2>
+  <h3>Questions you should be able to answer</h3>
+  <ul>
+    <li>Why does <code>identity_init()</code> have to run before anything else? <span class="ref">app_main.cpp:68-70</span></li>
+    <li>What breaks if <code>user_ui_init()</code> runs after provisioning pushes its QR? <span class="ref">app_main.cpp:153-168</span></li>
+    <li>Why is the sensor started before audio, and time after both? <span class="ref">app_main.cpp:176-185</span></li>
+    <li>How does a late-subscribing dashboard learn current LED/sensor/status state? <span class="ref">mqtt_io.cpp:40-58</span></li>
+    <li>Where do download completion callbacks come from, and how does the display task learn about a new file? <span class="ref">display_ctrl.cpp:203-223</span></li>
+    <li>What is the difference between <code>data_path</code> and <code>rendered_path</code>, and why does it matter for status truthfulness? <span class="ref">display_ctrl.cpp:31-37,132-138</span></li>
+    <li>Why can <code>time.local</code> legitimately be <code>null</code>? <span class="ref">Readme.md:640-650</span></li>
+    <li>What are the two firmware images in a production flash and which one runs normally? <span class="ref">partitions.csv</span>, <span class="ref">ota_ctrl.cpp:174-257</span></li>
+    <li>Which three files would you change first to fix the partial-download bug? <span class="ref">todo.md</span></li>
+    <li>Why can't the shipped server prototype be exposed to the internet as-is?</li>
+  </ul>
+
+  <h3>Primary files, in reading order</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Order</th><th>File</th><th>What to look for</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>Readme.md</code></td><td>Product intent, hardware, complete MQTT payload reference, user-visible failure modes, version history.</td></tr>
+      <tr><td>2</td><td><code>main/app_main.cpp</code></td><td>Composition root and all ordering constraints.</td></tr>
+      <tr><td>3</td><td><code>main/identity.cpp</code>, <code>main/mqtt_io.cpp</code>, <code>main/app_common.hpp</code></td><td>Topic construction, dispatch/on-connect machinery, service locator.</td></tr>
+      <tr><td>4</td><td><code>main/display_ctrl.cpp</code>, <code>main/download_mgr.cpp</code>, <code>main/data_downloader.cpp</code></td><td>The end-to-end asset path and its sharp edges.</td></tr>
+      <tr><td>5</td><td><code>main/led_ctrl.cpp</code>, <code>main/audio_ctrl.cpp</code>, <code>main/sensor_ctrl.cpp</code>, <code>main/time_ctrl.cpp</code></td><td>Per-capability state machines and publishers.</td></tr>
+      <tr><td>6</td><td><code>main/ota_ctrl.cpp</code>, <code>main/provisioning.cpp</code></td><td>Boot hand-off and first-run experience.</td></tr>
+      <tr><td>7</td><td><code>components/*</code>, <code>main/user_config.h</code></td><td>Pin map and hardware driver boundaries.</td></tr>
+      <tr><td>8</td><td><code>scripts/*</code>, <code>partitions*.csv</code>, <code>Server/auth.py</code>, <code>todo.md</code>, <code>feature_wake.md</code></td><td>Build/deploy tooling, prototype backend, known gaps, future design.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Glossary</h3>
+  <div class="grid">
+    <div class="card"><h4>BSP</h4><p>Board Support Package — a component that wraps one piece of hardware (display, codec, sensor) behind a small API.</p></div>
+    <div class="card"><h4>LVGL I8</h4><p>Indexed 8-bit image: 256-entry BGRA palette plus one byte per pixel; the script produces a fixed 200×200 layout.</p></div>
+    <div class="card"><h4>Retained message</h4><p>Broker-stored last value for a topic; new subscribers receive it immediately. Used for LED and sensor state.</p></div>
+    <div class="card"><h4>POSIX TZ</h4><p>Timezone string format like <code>IST-5:30</code>; the offset is the value added to local time to get UTC, hence the inverted sign.</p></div>
+    <div class="card"><h4>otadata</h4><p>NVS partition recording which app slot to boot and rollback state; absent in dev builds.</p></div>
+    <div class="card"><h4>Stream buffer</h4><p>FreeRTOS primitive used here as a bounded producer/consumer pipe between HTTP and storage tasks.</p></div>
+  </div>
+
+  <p class="footer">Document scope: current repository snapshot. Line references are anchors, not guarantees — re-check them after code changes. This page is intentionally self-contained: no external scripts, fonts, or stylesheets, and it prints cleanly.</p>
+</section>
+</main>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('themeBtn');
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('thelink-theme'); } catch (e) {}
+  if (stored === 'light') { root.setAttribute('data-theme', 'light'); btn.textContent = 'Dark mode'; }
+  btn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    btn.textContent = next === 'dark' ? 'Light mode' : 'Dark mode';
+    try { localStorage.setItem('thelink-theme', next); } catch (e) {}
+  });
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var targets = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function markActive() {
+    var best = -1, bestTop = Infinity;
+    targets.forEach(function (el, i) {
+      if (!el) return;
+      var top = el.getBoundingClientRect().top;
+      if (top <= 160 && top > bestTop) { bestTop = top; best = i; }
+    });
+    links.forEach(function (a, i) { a.classList.toggle('active', i === best); });
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function () {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(function () { markActive(); ticking = false; });
+  }, { passive: true });
+  markActive();
+})();
+</script>
+</body>
+</html>
